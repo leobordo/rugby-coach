@@ -63,8 +63,9 @@ export function createFakeMarket({ names = new Map(), now = () => Date.now() } =
       if (M.marketRecentCount(log, w.email, t) >= M.MARKET_LIMITS.publishPerDay) return { ok: false, error: 'troppe-pubblicazioni' };
       const id = M.marketNewId(t + (seq++), Math.random());
       const at = new Date(t + seq).toISOString();
-      items.set(id, { id, v: 1, author: w.name, publishedAt: at, exercise: v.exercise });
-      catalog.push(M.marketCatalogEntry(id, v.exercise, w.name, at, v.listThumb));
+      const basedOn = M.marketBasedOn(catalog, b.basedOn);
+      items.set(id, { id, v: 1, author: w.name, publishedAt: at, basedOn, exercise: v.exercise });
+      catalog.push(M.marketCatalogEntry(id, v.exercise, w.name, at, v.listThumb, basedOn));
       log.push({ id, email: w.email, name: w.name, at, title: v.exercise.name });
       return { ok: true, id };
     }

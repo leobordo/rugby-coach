@@ -1,7 +1,7 @@
 // Client del market (app/js/market.js) contro il market finto (stessa logica di market/core.gs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMarketClient, MarketError, marketErrorMessage, cleanEntry, cleanItem, toLocalExercise, findImported, publishPayload, safeListThumb } from '../app/js/market.js';
+import { createMarketClient, MarketError, marketErrorMessage, cleanEntry, cleanItem, toLocalExercise, findImported, publishPayload, safeListThumb, contentKey, isUnchangedCopy, cleanBasedOn } from '../app/js/market.js';
 import { newExercise } from '../app/js/model.js';
 import { createFakeMarket, ADMIN_EMAIL } from './fake-market.mjs';
 
@@ -99,7 +99,9 @@ test('market: copia nella propria libreria (nuovo id, "dal market", nessun doppi
   assert.equal(local.kind, 'exercise');
   assert.notEqual(local.id, 'mx-77');
   assert.equal(local.example, false);
-  assert.deepEqual(local.market, { id: 'mx-77', author: 'Marco', publishedAt: '2026-11-20T10:00:00.000Z', addedAt: '2026-11-29T08:00:00.000Z' });
+  const { key, ...meta } = local.market;
+  assert.deepEqual(meta, { id: 'mx-77', author: 'Marco', name: 'Mastino', publishedAt: '2026-11-20T10:00:00.000Z', addedAt: '2026-11-29T08:00:00.000Z' });
+  assert.equal(key, contentKey(local), 'impronta salvata all\'importazione');
   assert.equal(local.groupId, undefined, 'personale');
   assert.equal(local.drawing.items.length, 2);
   assert.equal(findImported([newExercise({ name: 'altro' }), local], 'mx-77'), local);
@@ -110,4 +112,33 @@ test('market: copia nella propria libreria (nuovo id, "dal market", nessun doppi
   assert.deepEqual(Object.keys(p).sort(), ['categories', 'description', 'drawing', 'durationMin', 'keywords', 'materials', 'name', 'objectives', 'space']);
   assert.equal(p.drawing.anim, undefined);
   assert.equal(publishPayload(newExercise({ name: 'senza disegno' })).drawing, null);
+});
+
+test('market: copia non modificata vs variante (impronta del contenuto)', async () => {
+  const item = { id: 'mx-77', author: 'Marco', publishedAt: '2026-11-20T10:00:00.000Z', exercise: { name: 'Mastino', categories: ['U8', 'U6'], keywords: ['contatto'], durationMin: 10, drawing: board() } };
+  const local = toLocalExercise(item);
+  assert.equal(isUnchangedCopy(local), true, 'appena aggiunta = uguale');
+  // miniatura e GIF rigenerate o categorie in altro ordine non contano come modifiche
+  assert.equal(isUnchangedCopy({ ...local, categories: ['U6', 'U8'], drawing: { ...local.drawing, thumb: null, anim: 'data:image/gif;base64,R0lG' } }), true);
+  assert.equal(isUnchangedCopy({ ...local, description: 'Con una regola nuova' }), false);
+  const moved = JSON.parse(JSON.stringify(local)); moved.drawing.items[0].x += 5;
+  assert.equal(isUnchangedCopy(moved), false, 'anche spostare una pedina è una modifica');
+  // copia vecchia senza impronta: si confronta con l'originale scaricato
+  const old = { ...local, market: { id: 'mx-77', author: 'Marco' } };
+  assert.equal(isUnchangedCopy(old, cleanItem(item)), true);
+  assert.equal(isUnchangedCopy({ ...old, name: 'Mastino 2' }, cleanItem(item)), false);
+  assert.equal(isUnchangedCopy(old, null), false, 'senza impronta né originale si tratta come variante');
+  assert.equal(isUnchangedCopy(newExercise({ name: 'mio' })), false, 'un esercizio mio non è una copia');
+  // "variante di": arriva dal server ed è ripulita
+  assert.deepEqual(cleanBasedOn({ id: 'mx-1', name: '<b>X</b>', author: 'A' }), { id: 'mx-1', name: '<b>X</b>', author: 'A' });
+  assert.equal(cleanBasedOn({ id: '../x', name: 'X' }), null);
+  assert.equal(cleanEntry({ id: 'mx-9', name: 'V', basedOn: { id: 'javascript:1', name: 'x' } }).basedOn, null);
+  // il client invia basedOn solo se è un id valido e il server cita l'originale vero
+  const { fm, client } = setup();
+  const tok = 'mkt-anna@example.com-1';
+  const orig = await client.publish({ token: tok, exercise: publishPayload(local) });
+  const vari = await client.publish({ token: 'mkt-' + ADMIN_EMAIL + '-1', exercise: { ...publishPayload(local), name: 'Mastino a due' }, basedOn: orig.id });
+  assert.deepEqual((await client.get(vari.id)).basedOn, { id: orig.id, name: 'Mastino', author: 'Anna Rossi' });
+  const bad = await client.publish({ token: tok, exercise: { name: 'Z' }, basedOn: 'non-valido' });
+  assert.equal((await client.get(bad.id)).basedOn, null);
 });

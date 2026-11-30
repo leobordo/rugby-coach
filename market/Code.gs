@@ -9,7 +9,7 @@
  * API (JSON):
  *   GET  ?action=list&q=&cat=&offset=&limit=   -> { ok, total, offset, items }
  *   GET  ?action=get&id=                        -> { ok, item }
- *   POST {"action":"publish","token","exercise","listThumb"} -> { ok, id }
+ *   POST {"action":"publish","token","exercise","listThumb","basedOn"?} -> { ok, id }
  *   POST {"action":"delete","token","id"}       -> { ok }   (solo amministratore)
  *   POST {"action":"me","token"}                -> { ok, name, isAdmin }
  * Le POST usano Content-Type text/plain per evitare il preflight CORS.
@@ -43,7 +43,7 @@ function doPost(e) {
     var who = marketVerifyToken(body.token, CLIENT_ID, fetchJson_);
     if (!who.ok) return marketJson_(who);
     if (body.action === 'me') return marketJson_({ ok: true, name: who.name, isAdmin: marketIsAdmin(who.email, ADMIN_EMAIL) });
-    if (body.action === 'publish') return marketJson_(publish_(who, body.exercise, body.listThumb));
+    if (body.action === 'publish') return marketJson_(publish_(who, body.exercise, body.listThumb, body.basedOn));
     if (body.action === 'delete') return marketJson_(remove_(who, body.id));
     return marketJson_({ ok: false, error: 'azione-sconosciuta' });
   } catch (err) {
@@ -52,7 +52,7 @@ function doPost(e) {
   }
 }
 
-function publish_(who, exercise, listThumb) {
+function publish_(who, exercise, listThumb, basedOnId) {
   var v = marketValidateExercise(exercise, listThumb);
   if (!v.ok) return v;
   var lock = LockService.getScriptLock();
@@ -61,12 +61,13 @@ function publish_(who, exercise, listThumb) {
     var now = Date.now();
     var log = readJson_(registryFile_(), []);
     if (marketRecentCount(log, who.email, now) >= MARKET_LIMITS.publishPerDay) return { ok: false, error: 'troppe-pubblicazioni' };
+    var catalog = readJson_(catalogFile_(), []);
+    var basedOn = marketBasedOn(catalog, basedOnId);
     var id = marketNewId(now, Math.random());
     var at = new Date(now).toISOString();
-    var item = { id: id, v: MARKET_API_VERSION, author: who.name, publishedAt: at, exercise: v.exercise };
+    var item = { id: id, v: MARKET_API_VERSION, author: who.name, publishedAt: at, basedOn: basedOn, exercise: v.exercise };
     itemsFolder_().createFile(id + '.json', JSON.stringify(item), 'application/json');
-    var catalog = readJson_(catalogFile_(), []);
-    catalog.push(marketCatalogEntry(id, v.exercise, who.name, at, v.listThumb));
+    catalog.push(marketCatalogEntry(id, v.exercise, who.name, at, v.listThumb, basedOn));
     writeJson_(catalogFile_(), catalog);
     log.push({ id: id, email: who.email, name: who.name, at: at, title: v.exercise.name });
     writeJson_(registryFile_(), log);

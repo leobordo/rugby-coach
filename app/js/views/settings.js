@@ -9,7 +9,7 @@ import { pageHeader, myCategories } from './common.js';
 import { groupsCard } from './groups.js';
 import { marketAdminButton } from './market.js';
 
-export const APP_VERSION = '1.10.1';
+export const APP_VERSION = '1.10.2';
 
 const folderUrl = (f) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(f.folderId);
 

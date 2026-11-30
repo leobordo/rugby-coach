@@ -838,6 +838,7 @@ dialog.modal :focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
 .badge.market { background: #fff3e0; color: #7a3e00; border: 1px solid #ffb74d; }
 .badge.market.big-badge { font-size: 15px; padding: 8px 12px; align-self: center; }
 .market-card .market-by { color: #555; }
+.market-card .market-based { color: #555; font-style: italic; overflow-wrap: anywhere; }
 .market-foot { display: flex; justify-content: center; margin: 14px 0; }
 .market-foot .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; width: 100%; }
 .market-loading { padding: 20px 0; }

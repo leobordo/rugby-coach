@@ -249,6 +249,35 @@ try {
   const copy = fromMarket[0];
   assert.notEqual(copy.id, pub.id); assert.equal(copy.market.author, 'Anna');
   assert.ok(copy.drawing && /^data:image\/png/.test(copy.drawing.thumb) && /^data:image\/gif/.test(copy.drawing.anim), 'miniatura e animazione rigenerate');
+  // ripubblicare una copia presa dal market: non modificata → no; modificata → variante con l'originale citato
+  const publishB = async () => {
+    await Bm.goto(BASE + '#/libreria'); await ready(Bm);
+    const card = Bm.locator('.ex-card', { hasText: 'Passaggio a tre' }).first();
+    await card.getByRole('button', { name: 'Altre azioni' }).click();
+    await card.getByRole('button', { name: '🌍 Pubblica nel market' }).click();
+  };
+  const before = fm.catalog.length;
+  await publishB();
+  await Bm.locator('dialog.modal').getByText('È già nel market').waitFor({ timeout: 10000 });
+  await Bm.locator('dialog.modal').getByText(/«Passaggio a tre» di Anna/).waitFor();
+  await Bm.locator('dialog.modal').getByRole('button', { name: 'Chiudi' }).click();
+  assert.equal(fm.catalog.length, before, 'una copia non modificata non viene ripubblicata');
+  await Bm.evaluate(async (id) => { const repo = await import('./js/repo.js'); const e = await repo.get('exercise', id); e.description = 'Con una regola nuova: due palloni'; await repo.save(e); }, copy.id);
+  await publishB();
+  await Bm.locator('dialog.modal').getByText('Pubblica come variante').waitFor({ timeout: 10000 });
+  await Bm.locator('dialog.modal').getByRole('button', { name: 'Continua' }).click();
+  await Bm.locator('dialog.modal').getByText('Sarà visibile a tutti gli allenatori con il tuo nome. Non inserire nomi di bambini.').waitFor();
+  await Bm.locator('dialog.modal').getByRole('button', { name: 'Pubblica' }).click();
+  await Bm.getByText(/Pubblicato nel market ✓/).waitFor({ timeout: 15000 });
+  const variant = fm.catalog.find((e) => e.basedOn && e.basedOn.id === pub.id);
+  assert.ok(variant, 'pubblicata come variante');
+  assert.deepEqual({ ...variant.basedOn }, { id: pub.id, name: 'Passaggio a tre', author: 'Anna' }, 'originale citato dal server');
+  await Bm.goto(BASE + '#/market'); await ready(Bm);
+  await Bm.locator('.market-card', { hasText: 'Variante di «Passaggio a tre» di Anna' }).waitFor({ timeout: 15000 });
+  await Bm.goto(BASE + '#/market/' + encodeURIComponent(variant.id)); await ready(Bm);
+  await Bm.getByRole('link', { name: '«Passaggio a tre» di Anna' }).waitFor({ timeout: 15000 });
+  await Bm.goto(BASE + '#/market/' + encodeURIComponent(pub.id)); await ready(Bm);
+  await Bm.getByText('Già nella tua libreria').waitFor({ timeout: 15000 });
   await Bm.getByRole('link', { name: 'Apri' }).click();
   await Bm.getByText('di Anna').waitFor({ timeout: 10000 });
   await Bm.goto(BASE + '#/libreria'); await ready(Bm);
@@ -276,10 +305,10 @@ try {
   await L.getByRole('button', { name: '🗑 Elimina dal market' }).click();
   await L.locator('dialog.modal').getByRole('button', { name: 'Elimina dal market' }).click();
   await L.waitForURL(/#\/market$/, { timeout: 15000 });
-  await waitUntil(async () => (await L.locator('.market-card').count()) === 2, 'elenco aggiornato');
+  await waitUntil(async () => (await L.locator('.market-card').count()) === 3, 'elenco aggiornato'); // resta anche la variante: cita un originale non più presente
   assert.equal(fm.catalog.some((x) => x.id === pub.id), false);
   await Bm.goto(BASE + '#/market'); await ready(Bm);
-  await waitUntil(async () => (await Bm.locator('.market-card').count()) === 2, 'sparito anche per B');
+  await waitUntil(async () => (await Bm.locator('.market-card').count()) === 3, 'sparito anche per B');
   assert.ok((await idbAll(Bm, 'exercises')).some((e) => e.market && e.market.id === pub.id), 'chi l\'aveva aggiunto lo tiene');
 
   // ---------------- offline ----------------
@@ -295,7 +324,7 @@ try {
   await Bm.getByText('Sei senza connessione: il market si apre quando torna la rete.').waitFor();
   assert.equal(marketCalls.n, n0, 'offline: nessuna chiamata neanche con "Riprova"');
   await Bm.context().setOffline(false); // torna la rete: l'elenco si ricarica da solo
-  await waitUntil(async () => (await Bm.locator('.market-card').count()) === 2, 'di nuovo online');
+  await waitUntil(async () => (await Bm.locator('.market-card').count()) === 3, 'di nuovo online');
 
   // ---------------- PC ----------------
   await L.setViewportSize({ width: 1440, height: 900 });

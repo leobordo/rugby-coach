@@ -7,7 +7,7 @@ import * as sync from '../app-sync.js';
 import { CATEGORIES, formatDateIT } from '../model.js';
 import { normalizeBoard, phaseCount } from '../board/model.js';
 import { renderSVG, exportSize } from '../board/render.js';
-import { createMarketClient, MarketError, findImported, toLocalExercise, publishPayload, cleanText } from '../market.js';
+import { createMarketClient, MarketError, findImported, toLocalExercise, publishPayload, cleanText, isUnchangedCopy } from '../market.js';
 import { pageHeader, viewHref, drawingSrc } from './common.js';
 
 let client = null;
@@ -101,7 +101,8 @@ function entryCard(e, imported) {
       e.thumb ? h('img.ex-thumb', { src: e.thumb, alt: 'Disegno ' + e.name, loading: 'lazy' }) : h('div.ex-thumb.none', 'Nessun disegno'),
       h('strong', e.name),
       h('small', [e.categories.join(' '), e.durationMin ? e.durationMin + ' min' : '', e.phases > 1 ? `${e.phases} fasi` : ''].filter(Boolean).join(' · ') || ' '),
-      h('small.market-by', ['di ' + e.author, dateIT(e.publishedAt)].filter(Boolean).join(' · '))),
+      h('small.market-by', ['di ' + e.author, dateIT(e.publishedAt)].filter(Boolean).join(' · ')),
+      e.basedOn ? h('small.market-based', `Variante di «${e.basedOn.name}» di ${e.basedOn.author}`) : null),
     imported ? h('div.ex-foot', h('span.badge.market', 'Nella tua libreria')) : null);
 }
 
@@ -159,7 +160,8 @@ export async function marketItemView(root, { id }) {
       }
     } else fig.append(h('div.ex-thumb.none.read-nodrawing', 'Nessun disegno'));
     const facts = [['Categorie adatte', x.categories.join(' · ')], ['Durata tipica', x.durationMin ? x.durationMin + ' min' : ''], ['Spazio', x.space],
-      ['Pubblicato da', item.author], ['Il', dateIT(item.publishedAt)]].filter(([, v]) => v);
+      ['Pubblicato da', item.author], ['Il', dateIT(item.publishedAt)],
+      ['Basato su', item.basedOn ? h('a', { href: '#/market/' + encodeURIComponent(item.basedOn.id) }, `«${item.basedOn.name}» di ${item.basedOn.author}`) : '']].filter(([, v]) => v);
     const field = (label, v) => (v && (!Array.isArray(v) || v.length) ? h('div.read-field', h('h4.read-label', label),
       Array.isArray(v) ? h('div.read-chips', v.map((k) => h('span.read-chip', k))) : h('p.read-text', v)) : null);
     root.append(pageHeader(x.name, { back: '#/market', sub: ['di ' + item.author, x.categories.join(' ')].filter(Boolean).join(' — '), actions: [actions] }),
@@ -243,6 +245,28 @@ export async function publishExercise(rec, { again = false } = {}) {
   const payload = publishPayload(ex);
   if (!payload.name) { toast('Dai un nome all\'esercizio prima di pubblicarlo.', 'error'); return; }
   if (!navigator.onLine) { toast('Sei senza connessione: pubblica quando torna la rete.', 'error'); return; }
+  // Copia presa dal market: se non è stata modificata non si ripubblica; se è modificata diventa una variante
+  let basedOn = null;
+  if (ex.market && ex.market.id) {
+    let original = null;
+    if (!ex.market.key) { try { original = await market().get(ex.market.id); } catch { original = null; } }
+    const by = String(ex.market.author || 'un altro allenatore').slice(0, 80);
+    const title = String(ex.market.name || (original && original.exercise.name) || payload.name).slice(0, 120);
+    if (isUnchangedCopy(ex, original)) {
+      const v = await modal({ title: 'È già nel market', content: h('div',
+        h('p', `Questo esercizio l'hai preso dal market: è «${title}» di ${by}.`),
+        h('p.hint', 'Se lo modifichi (regole, disegno, varianti…) potrai pubblicarlo come tua variante, con il riferimento all\'originale.')),
+      actions: [{ label: 'Chiudi', value: null }, { label: 'Apri nel market', value: 'open', primary: true }] });
+      if (v === 'open') location.hash = '#/market/' + encodeURIComponent(ex.market.id);
+      return;
+    }
+    const v = await modal({ title: 'Pubblica come variante', content: h('div',
+      h('p', `Hai modificato «${title}» di ${by}.`),
+      h('p.hint', `Nel market comparirà come tua variante, con la scritta «Variante di «${title}» di ${by}».`)),
+    actions: [{ label: 'Annulla', value: null }, { label: 'Continua', value: 'ok', primary: true }] });
+    if (v !== 'ok') return;
+    basedOn = ex.market.id;
+  }
   const thumb = drawingSrc(ex.drawing);
   const preview = h('div.publish-preview',
     thumb ? h('img.ex-thumb', { src: thumb, alt: 'Disegno ' + payload.name }) : h('div.ex-thumb.none', 'Nessun disegno'),
@@ -261,7 +285,7 @@ export async function publishExercise(rec, { again = false } = {}) {
     if (payload.drawing) {
       try { listThumb = await (await import('../board/editor.js')).boardListThumb(payload.drawing); } catch { listThumb = null; }
     }
-    const { id } = await market().publish({ token, exercise: payload, listThumb });
+    const { id } = await market().publish({ token, exercise: payload, listThumb, basedOn });
     const cur = await repo.get('exercise', ex.id);
     if (cur) { cur.marketPublished = { id, at: new Date().toISOString() }; await repo.save(cur); }
     toast('Pubblicato nel market ✓ Ora lo vedono tutti gli allenatori.', 'ok', 5000);

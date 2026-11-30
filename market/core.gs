@@ -81,7 +81,7 @@ function marketValidateExercise(input, listThumbInput) {
 }
 
 /** Voce del catalogo (quello che serve all'elenco, senza il disegno completo). */
-function marketCatalogEntry(id, exercise, author, publishedAt, listThumb) {
+function marketCatalogEntry(id, exercise, author, publishedAt, listThumb, basedOn) {
   return {
     id: id,
     name: exercise.name,
@@ -96,7 +96,21 @@ function marketCatalogEntry(id, exercise, author, publishedAt, listThumb) {
     author: author,
     publishedAt: publishedAt,
     thumb: listThumb || null,
+    basedOn: basedOn || null,
   };
+}
+
+/**
+ * Esercizio da cui deriva una variante: lo decide il server leggendo il catalogo
+ * (titolo e autore dell'originale non arrivano mai dall'app). null se l'originale non c'è.
+ */
+function marketBasedOn(catalog, id) {
+  if (!id || typeof id !== 'string' || !/^mx-[a-z0-9-]+$/.test(id)) return null;
+  for (var i = 0; i < (catalog || []).length; i++) {
+    var e = catalog[i];
+    if (e && e.id === id) return { id: e.id, name: e.name, author: e.author };
+  }
+  return null;
 }
 
 function marketNorm(s) {

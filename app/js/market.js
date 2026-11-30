@@ -59,6 +59,14 @@ function cleanDuration(v) {
 }
 const cleanDate = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
+// Esercizio da cui deriva una variante (deciso dal server): { id, name, author } ripulito, o null
+export function cleanBasedOn(b) {
+  if (!b || typeof b !== 'object' || !MARKET_ID_RE.test(String(b.id || ''))) return null;
+  const name = cleanText(b.name, LIMITS.name);
+  if (!name) return null;
+  return { id: b.id, name, author: cleanText(b.author, LIMITS.author) || 'Un allenatore' };
+}
+
 // Voce dell'elenco (card): solo i campi che servono, ripuliti. null se non valida.
 export function cleanEntry(e) {
   if (!e || typeof e !== 'object' || !MARKET_ID_RE.test(String(e.id || ''))) return null;
@@ -73,6 +81,7 @@ export function cleanEntry(e) {
     author: cleanText(e.author, LIMITS.author) || 'Un allenatore',
     publishedAt: cleanDate(e.publishedAt),
     thumb: safeListThumb(e.thumb),
+    basedOn: cleanBasedOn(e.basedOn),
   };
 }
 
@@ -92,6 +101,7 @@ export function cleanItem(item) {
     id: item.id,
     author: cleanText(item.author, LIMITS.author) || 'Un allenatore',
     publishedAt: cleanDate(item.publishedAt),
+    basedOn: cleanBasedOn(item.basedOn),
     exercise: {
       name,
       description: cleanText(x.description, LIMITS.description),
@@ -106,17 +116,43 @@ export function cleanItem(item) {
   };
 }
 
+// Impronta del contenuto di un esercizio (testi, categorie, disegno; senza miniature né GIF).
+// Serve a capire se una copia presa dal market è stata modificata prima di ripubblicarla.
+function stable(v) {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+export function contentKey(ex) {
+  const p = publishPayload(ex);
+  const d = p.drawing ? { ...p.drawing } : null;
+  if (d) { delete d.thumb; delete d.anim; }
+  return stable({ ...p, categories: [...p.categories].sort(), drawing: d });
+}
+
 // Copia locale per la propria libreria: nuovo id, "Dal market · di <autore>", riferimento all'id del market
 export function toLocalExercise(item, { now = nowISO() } = {}) {
   const c = cleanItem(item);
   if (!c) throw new MarketError('risposta-non-valida');
   const x = c.exercise;
-  return newExercise({
+  const ex = newExercise({
     name: x.name, description: x.description, objectives: x.objectives, keywords: x.keywords,
     materials: x.materials, space: x.space, durationMin: x.durationMin, categories: x.categories,
     drawing: x.drawing, createdAt: now, updatedAt: now,
-    market: { id: c.id, author: c.author, publishedAt: c.publishedAt, addedAt: now },
+    market: { id: c.id, author: c.author, name: x.name, publishedAt: c.publishedAt, addedAt: now },
   });
+  ex.market.key = contentKey(ex); // per riconoscere se poi viene modificata
+  return ex;
+}
+
+// Una copia presa dal market è uguale all'originale? (true = non modificata).
+// original: esercizio del market già ripulito (cleanItem), usato se la copia non ha l'impronta salvata.
+export function isUnchangedCopy(ex, original) {
+  if (!ex || !ex.market || !ex.market.id) return false;
+  const now = contentKey(ex);
+  if (ex.market.key) return now === ex.market.key;
+  if (original) return now === contentKey({ ...original.exercise });
+  return false;
 }
 
 // Esercizio già aggiunto dalla stessa voce del market (per non farne doppioni)
@@ -186,8 +222,8 @@ export function createMarketClient({ url, fetch: fetchFn, timeoutMs = 15000, isO
       if (!item) throw new MarketError('risposta-non-valida');
       return item;
     },
-    async publish({ token, exercise, listThumb }) {
-      const b = await call('POST', { action: 'publish', token, exercise, listThumb: safeListThumb(listThumb) });
+    async publish({ token, exercise, listThumb, basedOn = null }) {
+      const b = await call('POST', { action: 'publish', token, exercise, listThumb: safeListThumb(listThumb), basedOn: MARKET_ID_RE.test(String(basedOn || '')) ? basedOn : undefined });
       if (!MARKET_ID_RE.test(String(b.id || ''))) throw new MarketError('risposta-non-valida');
       return { id: b.id };
     },

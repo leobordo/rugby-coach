@@ -115,3 +115,16 @@ test('catalogo rovinato: si ferma con un errore invece di cancellare l\'elenco',
   cat.content = good;
   assert.equal(get({ action: 'list' }).total, 2);
 });
+
+test('variante: il riferimento all\'originale lo decide il server', () => {
+  const { get, post } = load(USERS);
+  const orig = post({ action: 'publish', token: 'tokA', exercise: EX });
+  const v = post({ action: 'publish', token: 'tokL', exercise: { ...EX, name: 'Gioco della coda – variante' }, basedOn: orig.id });
+  const entry = get({ action: 'list', q: 'variante' }).items[0];
+  assert.deepEqual(entry.basedOn, { id: orig.id, name: 'Gioco della coda', author: 'Anna Rossi' });
+  assert.deepEqual(get({ action: 'get', id: v.id }).item.basedOn, entry.basedOn);
+  const fake = post({ action: 'publish', token: 'tokL', exercise: { name: 'Altro' }, basedOn: 'mx-inventato' });
+  assert.equal(get({ action: 'get', id: fake.id }).item.basedOn, null, 'un originale inesistente non viene citato');
+  const plain = post({ action: 'publish', token: 'tokL', exercise: { name: 'Mio' } });
+  assert.equal(get({ action: 'get', id: plain.id }).item.basedOn, null);
+});
