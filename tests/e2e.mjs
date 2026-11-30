@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { buildSeed } from './sample-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = await import('playwright-core');
@@ -70,20 +71,33 @@ try {
     await shot('02-home');
   });
 
-  await step('dati di esempio: piano I° trimestre e libreria', async () => {
+  await step('nessun esempio precaricato; dati di prova (piano I° trimestre e 16 giochi) caricati come dati dell\'utente', async () => {
+    await page.getByRole('link', { name: 'Libreria' }).click();
+    await page.getByText('La libreria è vuota.').waitFor();
+    await page.goto(BASE + '#/?t=piani'); await ready();
+    assert.equal(await page.locator('.rec-card').count(), 0, 'nessun piano di esempio');
+    // dalla v1.10 l'app parte vuota: per le prove successive si caricano gli stessi dati come dati dell'utente
+    const { exercises, plans } = buildSeed();
+    await page.evaluate(async (recs) => {
+      const repo = await import('./js/repo.js');
+      for (const r of recs) await repo.save({ ...r, example: false });
+    }, [...exercises, ...plans]);
+    await page.goto(BASE + '#/'); await ready();
     await page.getByRole('link', { name: 'Piani', exact: true }).click();
     await page.locator('.rec-card .rec-main', { hasText: 'I° TRIMESTRE' }).first().click();
     await page.waitForURL(/#\/piano\/[^/]+$/);
     // toccando la scheda si apre in LETTURA: niente campi da compilare
     await page.getByRole('heading', { name: 'Allenamento VIII°' }).waitFor();
-    assert.equal(await page.locator('.read-plan > .read-card').count(), 8);
+    await page.waitForFunction(() => document.querySelectorAll('.read-plan > .read-card').length === 8, null, { timeout: 10000 });
+    await page.waitForTimeout(400); // la pagina si ridisegna dopo i salvataggi appena fatti
+    await page.waitForFunction(() => document.querySelectorAll('.read-plan > .read-card').length === 8, null, { timeout: 10000 });
     assert.equal(await page.locator('main :is(input, textarea, select)').count(), 0, 'in lettura nessun campo');
     await shot('03-piano-lettura', { full: true });
     // "✎ Modifica" apre la pagina con i campi
     await page.getByRole('link', { name: '✎ Modifica' }).click();
     await page.waitForURL(/#\/piano\/[^/]+\/modifica$/);
     await page.getByRole('heading', { name: 'VIII°' }).waitFor();
-    assert.equal(await page.locator('.plan-session').count(), 8);
+    await page.waitForFunction(() => document.querySelectorAll('.plan-session').length === 8, null, { timeout: 10000 });
     assert.ok(await page.locator('main textarea').count() > 0, 'in modifica i campi ci sono');
     await shot('03-piano', { full: true });
     await page.getByRole('link', { name: 'Libreria' }).click();
@@ -702,16 +716,11 @@ try {
     assert.equal(await page.locator('.hidden-cats').count(), 0, 'tutte di nuovo visibili');
   });
 
-  await step('elimina i dati di esempio (Impostazioni › Avanzate)', async () => {
+  await step('nessuna voce per gli esempi in Impostazioni › Avanzate', async () => {
     await page.goto(BASE + '#/impostazioni'); await ready();
     await page.getByText('Avanzate', { exact: true }).click();
-    await page.getByRole('button', { name: /Elimina dati di esempio/ }).click();
-    await page.locator('dialog.modal').getByRole('button', { name: 'Elimina esempi' }).click();
-    await page.waitForTimeout(1500);
-    await ready();
-    await page.goto(BASE + '#/libreria'); await ready();
-    const n = await page.locator('.ex-card').count();
-    assert.equal(n, 1, 'resta solo l\'esercizio modificato? ' + n);
+    assert.equal(await page.getByRole('button', { name: /dati di esempio/i }).count(), 0);
+    await page.getByRole('button', { name: 'Cancella tutti i dati dal telefono' }).waitFor();
   });
   await step('config.js reale: la prima schermata propone subito "Collega Google Drive" (Google simulato, nessuna chiamata reale)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'it-IT' });
@@ -729,7 +738,7 @@ try {
     await p2.getByRole('link', { name: 'Informativa sulla privacy' }).click();
     await p2.getByRole('heading', { name: 'Informativa sulla privacy' }).waitFor();
     await p2.getByText('drive.file').first().waitFor();
-    await p2.getByRole('link', { name: 'bordonileonardo@gmail.com' }).waitFor();
+    await p2.getByRole('link', { name: 'bordonileonardo@gmail.com' }).first().waitFor();
     await p2.screenshot({ path: path.join(SHOTS, '29b-telefono-privacy.png'), fullPage: true });
     assert.ok(googleHits.every((u) => /accounts\.google\.com\/gsi\/client/.test(u)), 'solo lo script di accesso (simulato): ' + googleHits.join(', '));
     await ctx.close();

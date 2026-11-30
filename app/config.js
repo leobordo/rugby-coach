@@ -8,4 +8,6 @@ export default {
   // Non sono segreti: la chiave API va limitata ai referrer dell'app e alle API Picker/Drive (vedi docs/SETUP_GOOGLE.md).
   apiKey: 'AIzaSyBG2Gl2wgmzDl6eoExWeg87Y_ahnDkmPRE',
   appId: '613972924268',
+  // Market degli esercizi (web app Google Apps Script, vedi market/README.md). Vuoto = market nascosto.
+  marketUrl: 'https://script.google.com/macros/s/AKfycbyKyraAbPpiyckX0eBUTroeDrudURAKE2ovdbwWo9kFHp3fvP9Ah092bEwEpfyiTqPE/exec',
 };

@@ -36,7 +36,7 @@ export async function planView(root, { id }) {
       titleIn,
       h('div.grid3', h('label.field', h('span.field-label', 'Trimestre'), termSel), h('label.field', h('span.field-label', 'Categoria'), catSel),
         h('label.field', h('span.field-label', 'Stagione'), textInput(p, 'season', changed, { placeholder: '2026/27' }))),
-      p.example ? h('p.hint', 'Questo piano è un esempio precaricato: puoi modificarlo o eliminarlo.') : null));
+      null));
 
     body.append(h('section.sheet-section',
       h('label.field', h('span.field-label.u-i', 'OBIETTIVI EDUCATIVI:'), textArea(p, 'educationalGoals', changed, { cls: 'bold', label: 'Obiettivi educativi' })),

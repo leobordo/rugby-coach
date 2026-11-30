@@ -9,7 +9,7 @@ import { buildDocxFiles, buildArtifacts } from '../app/js/artifacts.js';
 import { pngSize, gifSize, dataUrlToBytes } from '../app/js/docx-build.js';
 import { encodeGif, bytesToDataUrl } from '../app/js/board/gif.js';
 import { OUT, hasCmd, sampleSession, sampleMatch, samplePlan, boardWithThumb, M } from './fixtures.mjs';
-import { buildSeed } from '../app/js/seed.js';
+import { buildSeed } from './sample-data.mjs';
 
 const DOCX_DIR = path.join(OUT, 'docx');
 fs.mkdirSync(DOCX_DIR, { recursive: true });

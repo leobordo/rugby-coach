@@ -12,7 +12,7 @@ app/
   js/
     main.js                  avvio, router (#/...), barra in alto/in basso, invito "salva su Drive", service worker
     model.js                 modello dati, testi fissi, campi calcolati, migrazioni, backup, merge raccolte
-    seed.js                  dati di esempio con id stabili (piano I° trimestre + 16 giochi)
+    market.js                client del market degli esercizi (fetch iniettato, timeout, pulizia dei dati in arrivo)
     db.js, repo.js           IndexedDB, CRUD, tombstone di libreria/rosa
     docx-build.js            documenti Word fedeli agli originali (+ libreria esercizi)
     artifacts.js             file per Drive / condivisione (.docx + .json)
@@ -69,6 +69,35 @@ app/
   restano. Il filtro "Categoria" scelto a mano mostra comunque quella categoria. Il Word non cambia.
 - **Rosa** (v1.9.0): righe con solo numero e nome; tocco sul nome o "⋯ › Modifica" apre sotto la riga nome, numero,
   categoria, "Dove si trova", Elimina e "✓ Fine".
+- **Market degli esercizi** (v1.10.0, `market.js` + `views/market.js`; server in `market/`, Google Apps Script):
+  `marketUrl` in `config.js` (assente = market nascosto). Lettura pubblica senza accesso (`list` con `q`/`cat`/`offset`,
+  `get`); `publish`/`delete`/`me` in POST `text/plain` con un token Google SEPARATO, con i soli scope `openid email profile`
+  (v1.10.1: secondo token client GIS in `google.js`, `marketSignIn` sempre nel tocco, prompt '' dopo il primo consenso,
+  token solo in `sessionStorage`): il server lo verifica con `tokeninfo` (azp = Client ID) e legge nome ed email da
+  `userinfo`; il token di Drive non va mai al market (darebbe accesso ai file dell'app per un'ora). Il server decide il
+  nome dell'autore e se si è il gestore; solo il gestore elimina. Il gestore accede da Impostazioni › Avanzate
+  ("Accedi come gestore del market"); "Elimina dal market" usa l'accesso già valido nella sessione. Client: timeout
+  (AbortController), nessuna richiesta offline, errori del server tradotti (`marketErrorMessage`), tutto ciò che arriva
+  ripulito (`cleanEntry`/`cleanItem`: id `mx-…`, testi accorciati, categorie note, miniature solo data URL
+  png/jpeg/webp, disegno `normalizeBoard` senza GIF). Pagine: linguette "La mia libreria | 🌍 Market" in cima alla
+  Libreria (`#/market`, `#/market/<id>`), card con miniatura, "Mostra altri", stati caricamento/vuoto/offline-errore
+  con "Riprova" (e ricarica al ritorno della rete). Dettaglio: disegno fermo (PNG del disegno o SVG in `<img>`),
+  "▶ Guarda" crea la GIF con `boardAnimation`. "+ Aggiungi alla mia libreria" (`toLocalExercise`): nuovo id,
+  `market: { id, author, publishedAt, addedAt }`, miniatura e GIF rigenerate, una sola copia per voce (`findImported`);
+  poi è un esercizio come gli altri (Drive, gruppi). "Pubblica nel market" (menu ⋯ dell'esercizio): anteprima + regole,
+  accesso Google nel tocco su "Pubblica" (`marketTokenInGesture`), `publishPayload` (niente gruppo, autore locale, GIF),
+  miniatura piccola `boardListThumb` (160 px, poi 140/120, WebP/JPEG sotto i 16 000 caratteri del server), poi `marketPublished: { id, at }`
+  sull'esercizio ("Pubblica di nuovo come nuovo" solo esplicito). "Elimina dal market" solo se `me` dice `isAdmin`
+  (chiesto solo con un accesso già valido, nessuna finestra).
+- **Niente esempi precaricati** (v1.10.0): `seed.js` è diventato un dato di prova dei test (`tests/sample-data.mjs`).
+  `repo.removeUntouchedExamples` (una volta, `meta.examplesRemoved`) toglie dal dispositivo gli elementi con
+  `example === true` (mai modificati: toccarli mette `example = false`) e registra una tombstone alla data fissa degli
+  esempi (`SEED_TIME`), dimenticando la voce della coda. v1.10.1: la migrazione NON manda nulla nel cestino di Drive (lo
+  stesso id può essere un esempio modificato su un altro dispositivo, e il file su Drive la sua versione). La versione
+  modificata altrove è più recente della tombstone: la ricezione la rimette sul dispositivo e un telefono nuovo la
+  recupera. I file di un esempio intatto vanno nel cestino solo quando la ricezione (`applyRemoteSheet`) o il
+  ripristino ne scaricano il contenuto e confermano `updatedAt <= tombstone`; la libreria si unisce sempre con quella
+  su Drive prima di essere riscritta.
 - Liste dinamiche che partono vuote (esercizi, righe di osservazione, righe libere del bilancio, attività del piano;
   la partita parte con una riga) e si allungano con "+".
 
@@ -145,7 +174,8 @@ app/
   lo scarta. Le schede già salvate non vengono mai scartate.
 - **Nessun duplicato**: ogni file ha `appProperties { rcApp, rcKind, rcId, rcVariant }`; il `.json` elenca gli id dei
   suoi `.docx`. Prima di creare un file la coda fa `files.list` nella cartella e aggiorna (PATCH) quelli esistenti.
-- **Esempi** con id stabili: creati su Drive solo se mancano, mai sovrascritti finché non modificati.
+- **Esempi** (fino alla v1.9) con id stabili: creati su Drive solo se mancano, mai sovrascritti finché non modificati;
+  la regola resta nella coda per i dati vecchi.
 - **Libreria e rosa**: un `.json` (e un `.docx` per la libreria) per raccolta. Prima di ogni invio si scarica il
   remoto e si unisce per elemento (vince `updatedAt` più recente, cancellazioni come tombstone), controllando la
   `version` del file per ridurre le corse (Drive non offre upload condizionati).
@@ -177,6 +207,9 @@ npm run e2e     # Playwright + Chrome: pagine, persistenza, Tactic Board, offlin
   e2e-groups.mjs       # gruppi: 4 utenti (crea/invita, ingresso al primo avvio e con app in uso, unione e ricezione,
                        # eliminazione, chiusura inviti, invito per email, rimozione, uscita, minori, XSS, gergo)
   groups.test.mjs      # nucleo dei gruppi con Drive finto multi-utente (drive.file + permessi: fake-drive.mjs)
+  e2e-market.mjs       # market: migrazione dalla 1.9.1 (esempi tolti, quello modificato resta), pubblica/sfoglia/filtra/
+                       # apre/Guarda/aggiunge una volta/usa in seduta, gestore elimina, non gestore no, offline, XSS
+  market-client.test.mjs # client del market contro tests/fake-market.mjs (stessa logica di market/core.gs)
   e2e-receive.mjs      # ricezione automatica su 3 dispositivi: timer, primo piano, scheda aperta, conflitto,
                        # eliminazione/Tienila, scheda nuova, libreria/rosa, carico a riposo, accesso scaduto
   e2e-datafolder.mjs   # "File per l'app": migrazione da 1.4.1 (due telefoni insieme, interrotta e ripresa,

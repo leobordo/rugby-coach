@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import * as M from '../app/js/model.js';
 import * as B from '../app/js/board/model.js';
 import { renderSVG } from '../app/js/board/render.js';
-import { buildSeed } from '../app/js/seed.js';
+import { buildSeed } from './sample-data.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT = path.join(ROOT, 'out');

@@ -211,7 +211,10 @@ try {
   assert.equal(dataFolders().length, 1, 'una sola "File per l\'app" anche se creata da due telefoni insieme');
   assert.deepEqual(dataFolders()[0].parents, [mainFolder().id]);
   assert.ok(jsonInRoot().length > 0, `interrotta: ${jsonInRoot().length} ancora nella radice`);
-  assert.equal(jsons().length, before.length, 'nessuna copia');
+  // dalla v1.10 il piano di esempio mai modificato viene tolto all'aggiornamento (il suo .json va nel cestino)
+  const exampleIds = new Set(before.filter((f) => String(f.appProperties?.rcId || '').startsWith('seed-')).map((f) => f.id));
+  await waitUntil(() => [...exampleIds].every((id) => drive.files.get(id).trashed), 'esempi intatti nel cestino');
+  assert.equal(jsons().length, before.length - exampleIds.size, 'nessuna copia');
 
   console.log('• eliminazione DURANTE lo spostamento: i file della scheda vanno nel cestino da dove sono');
   await deleteSession(X, '02/11/2026');

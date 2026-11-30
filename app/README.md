@@ -63,6 +63,27 @@ per il dispositivo su cui la fai.
    l'immagine ferma.
 6. Per mandare l'azione su WhatsApp o per email: apri la lavagna e tocca **Scarica animazione**.
 
+## Market degli esercizi
+
+Nella **Libreria** tocca la linguetta **🌍 Market**: trovi gli esercizi pubblicati dagli altri allenatori. Puoi cercare
+per nome, parola chiave o autore e scegliere la categoria; per guardarli non serve l'accesso a Google.
+
+- **Usare un esercizio**: aprilo e tocca **+ Aggiungi alla mia libreria**. Diventa un esercizio tuo (lo puoi
+  modificare) con la scritta **Dal market · di <nome>**; se lo hai già aggiunto vedi **Già nella tua libreria · Apri**.
+  Se ha più fasi, **▶ Guarda** mostra l'azione animata.
+- **Pubblicare un tuo esercizio**: nella libreria apri **⋯ › 🌍 Pubblica nel market**, controlla l'anteprima e tocca
+  **Pubblica** (se serve, si apre un attimo la finestra di Google). Lo vedranno **tutti gli allenatori con il tuo
+  nome** (non la tua email). Non inserire nomi di bambini e pubblica solo esercizi tuoi o che puoi condividere.
+  Dopo la pubblicazione l'esercizio è segnato **Pubblicato**, così non lo pubblichi due volte per sbaglio; se lo hai
+  cambiato molto puoi scegliere **Pubblica di nuovo come nuovo**.
+- **Togliere un esercizio dal market**: può farlo solo chi gestisce il market. Per una richiesta scrivi a
+  bordonileonardo@gmail.com. Chi l'ha già aggiunto alla propria libreria ne tiene la copia.
+- Senza connessione il market non si apre: l'app lo dice e riprova da sola quando torna la rete.
+
+L'app non ha più esercizi e piani di esempio precaricati: si parte da una libreria vuota (gli esercizi li trovi nel
+market). Gli esempi delle versioni precedenti mai modificati vengono tolti anche da Drive; quelli che avevi cambiato
+restano tuoi.
+
 ## Collegare Google Drive
 
 1. Tocca **Collega Google Drive** (alla prima apertura o in **Impostazioni**).

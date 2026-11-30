@@ -76,6 +76,20 @@ export async function boardThumbnail(board) {
   return svgToPngDataUrl(renderSVG(board, { pxWidth: THUMB_PX }), width, height);
 }
 
+// Miniatura piccola per l'elenco del market (~160 px, WebP o JPEG, sotto i 16 000 caratteri del server): si riduce
+// prima la qualità e poi la dimensione finché ci sta. null se non si riesce.
+export async function boardListThumb(board, { maxChars = 15500 } = {}) {
+  for (const px of [160, 140, 120]) {
+    const { width, height } = exportSize(board, px);
+    const canvas = await svgToCanvas(renderSVG(board, { pxWidth: px }), width, height);
+    for (const [type, q] of [['image/webp', 0.8], ['image/webp', 0.65], ['image/jpeg', 0.75], ['image/jpeg', 0.6], ['image/jpeg', 0.45]]) {
+      const url = canvas.toDataURL(type, q);
+      if (url.startsWith('data:' + type) && url.length <= maxChars) return url;
+    }
+  }
+  return null;
+}
+
 // GIF animata dell'azione (disegni con più fasi). Restituisce i byte, oppure null se resta troppo pesante.
 export async function boardAnimation(board) {
   const frames = B.animationFrames(board);

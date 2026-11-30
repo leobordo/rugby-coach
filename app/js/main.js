@@ -1,4 +1,4 @@
-// Avvio dell'app: database, seed, sync, router (hash) e service worker.
+// Avvio dell'app: database, sync, router (hash) e service worker.
 import { h, clear, toast } from './ui.js';
 import * as repo from './repo.js';
 import * as sync from './app-sync.js';
@@ -8,6 +8,7 @@ import { sessionView } from './views/session.js';
 import { matchView } from './views/match.js';
 import { planView } from './views/plan.js';
 import { libraryView, exerciseView } from './views/library.js';
+import { marketView, marketItemView } from './views/market.js';
 import { rosterView } from './views/roster.js';
 import { settingsView, onboardingView } from './views/settings.js';
 import { docView } from './views/docs.js';
@@ -25,6 +26,8 @@ const routes = [
   [/^\/piano\/([^/]+)\/modifica$/, (r, m, q) => planView(r, { id: m[1] }, q), 'home'],
   [/^\/piano\/([^/]+)$/, (r, m) => planRead(r, { id: m[1] }), 'home'],
   [/^\/libreria$/, (r, m, q) => libraryView(r, {}, q), 'libreria'],
+  [/^\/market$/, (r, m, q) => marketView(r, {}, q), 'libreria'],
+  [/^\/market\/([^/]+)$/, (r, m) => marketItemView(r, { id: decodeURIComponent(m[1]) }), 'libreria'],
   [/^\/esercizio\/([^/]+)\/modifica$/, (r, m, q) => exerciseView(r, { id: m[1] }, q), 'libreria'],
   [/^\/esercizio\/([^/]+)$/, (r, m) => exerciseRead(r, { id: m[1] }), 'libreria'],
   [/^\/rosa$/, (r, m, q) => rosterView(r, {}, q), 'rosa'],
@@ -192,8 +195,9 @@ async function start() {
     clear(main).append(h('div.banner.error', h('p', 'Impossibile aprire l\'archivio locale (IndexedDB): ' + e.message + '. In navigazione privata alcuni browser lo bloccano.')));
     return;
   }
-  await repo.seedIfNeeded();
   await sync.initSync();
+  // v1.10.0: via gli esempi precaricati mai modificati (una volta sola; su Drive vanno nel cestino come al solito)
+  await repo.removeUntouchedExamples().catch((e) => console.warn('Rimozione esempi', e));
   // Chiede al browser di non cancellare i dati (R22)
   if (navigator.storage && navigator.storage.persist) {
     navigator.storage.persisted().then((p) => { if (!p) navigator.storage.persist().catch(() => {}); }).catch(() => {});

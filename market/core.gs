@@ -1,0 +1,159 @@
+/**
+ * Rugby Coach – Market degli esercizi: logica pura (senza servizi Google).
+ * Le funzioni qui sono globali (Apps Script) e vengono testate anche con Node (tests/market.test.mjs).
+ */
+
+var MARKET_API_VERSION = 1;
+var MARKET_CATEGORIES = ['U6', 'U8', 'U10', 'U12', 'U14', 'U16'];
+var MARKET_LIMITS = {
+  name: 120, description: 4000, objectives: 2000, keyword: 40, keywords: 20,
+  materials: 500, space: 200, durationMax: 240,
+  drawingChars: 400000,    // disegno vettoriale + miniatura, senza GIF
+  listThumbChars: 16000,   // miniatura piccola mostrata nell'elenco (~12 KB)
+  bodyChars: 600000,       // richiesta completa
+  publishPerDay: 30,       // pubblicazioni per allenatore ogni 24 ore
+  pageMax: 48,
+};
+var MARKET_THUMB_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function marketText(v, max) {
+  if (v === null || v === undefined) return '';
+  var s = String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+  return s.length > max ? s.slice(0, max) : s;
+}
+
+function marketThumb(v, max) {
+  return typeof v === 'string' && v.length <= max && MARKET_THUMB_RE.test(v) ? v : null;
+}
+
+/**
+ * Controlla e ripulisce un esercizio inviato dall'app.
+ * Ritorna { ok: true, exercise, listThumb } oppure { ok: false, error }.
+ */
+function marketValidateExercise(input, listThumbInput) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'esercizio-non-valido' };
+  var name = marketText(input.name, MARKET_LIMITS.name);
+  if (!name) return { ok: false, error: 'nome-mancante' };
+
+  var keywords = Array.isArray(input.keywords) ? input.keywords : [];
+  keywords = keywords.map(function (k) { return marketText(k, MARKET_LIMITS.keyword); })
+    .filter(function (k) { return k; }).slice(0, MARKET_LIMITS.keywords);
+
+  var categories = Array.isArray(input.categories) ? input.categories : [];
+  categories = categories.filter(function (c, i, a) {
+    return MARKET_CATEGORIES.indexOf(c) >= 0 && a.indexOf(c) === i;
+  });
+
+  var duration = null;
+  if (input.durationMin !== null && input.durationMin !== undefined && input.durationMin !== '') {
+    var n = Number(input.durationMin);
+    if (isFinite(n) && n >= 0 && n <= MARKET_LIMITS.durationMax) duration = Math.round(n);
+  }
+
+  var drawing = null;
+  if (input.drawing && typeof input.drawing === 'object' && !Array.isArray(input.drawing)) {
+    var d = JSON.parse(JSON.stringify(input.drawing));
+    delete d.anim; // la GIF dell'azione la rigenera l'app
+    if (d.thumb !== undefined && !marketThumb(d.thumb, MARKET_LIMITS.drawingChars)) d.thumb = null;
+    if (JSON.stringify(d).length > MARKET_LIMITS.drawingChars) return { ok: false, error: 'disegno-troppo-grande' };
+    if (!Array.isArray(d.items)) return { ok: false, error: 'disegno-non-valido' };
+    drawing = d;
+  }
+
+  var listThumb = marketThumb(listThumbInput, MARKET_LIMITS.listThumbChars);
+  if (!listThumb && drawing && drawing.thumb) listThumb = marketThumb(drawing.thumb, MARKET_LIMITS.listThumbChars);
+
+  return {
+    ok: true,
+    listThumb: listThumb,
+    exercise: {
+      name: name,
+      description: marketText(input.description, MARKET_LIMITS.description),
+      objectives: marketText(input.objectives, MARKET_LIMITS.objectives),
+      keywords: keywords,
+      materials: marketText(input.materials, MARKET_LIMITS.materials),
+      space: marketText(input.space, MARKET_LIMITS.space),
+      durationMin: duration,
+      categories: categories,
+      drawing: drawing,
+    },
+  };
+}
+
+/** Voce del catalogo (quello che serve all'elenco, senza il disegno completo). */
+function marketCatalogEntry(id, exercise, author, publishedAt, listThumb) {
+  return {
+    id: id,
+    name: exercise.name,
+    objectives: exercise.objectives.slice(0, 300),
+    description: exercise.description.slice(0, 300),
+    keywords: exercise.keywords,
+    categories: exercise.categories,
+    materials: exercise.materials.slice(0, 200),
+    durationMin: exercise.durationMin,
+    hasDrawing: !!exercise.drawing,
+    phases: exercise.drawing && Array.isArray(exercise.drawing.phases) ? exercise.drawing.phases.length + 1 : (exercise.drawing ? 1 : 0),
+    author: author,
+    publishedAt: publishedAt,
+    thumb: listThumb || null,
+  };
+}
+
+function marketNorm(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+/** Filtra e pagina il catalogo. params: q, cat, offset, limit. Più recenti prima. */
+function marketQuery(entries, params) {
+  params = params || {};
+  var q = marketNorm(params.q).trim();
+  var words = q ? q.split(/\s+/) : [];
+  var cat = MARKET_CATEGORIES.indexOf(params.cat) >= 0 ? params.cat : '';
+  var list = entries.filter(function (e) {
+    if (cat && e.categories.indexOf(cat) < 0) return false;
+    if (!words.length) return true;
+    var hay = marketNorm([e.name, e.objectives, e.description, e.keywords.join(' '), e.materials, e.author].join(' '));
+    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  });
+  list.sort(function (a, b) { return a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : 0; });
+  var offset = Math.max(0, Math.floor(Number(params.offset) || 0));
+  var limit = Math.min(MARKET_LIMITS.pageMax, Math.max(1, Math.floor(Number(params.limit) || 24)));
+  return { total: list.length, offset: offset, items: list.slice(offset, offset + limit) };
+}
+
+/**
+ * Verifica il token Google dell'allenatore.
+ * fetchJson(url, headers) -> { status, body } è iniettato (UrlFetchApp in produzione, finto nei test).
+ * Ritorna { ok: true, email, name } oppure { ok: false, error }.
+ */
+function marketVerifyToken(token, clientId, fetchJson) {
+  if (!token || typeof token !== 'string' || token.length > 4096) return { ok: false, error: 'accesso-mancante' };
+  var info = fetchJson('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token), null);
+  if (!info || info.status !== 200 || !info.body) return { ok: false, error: 'accesso-scaduto' };
+  var aud = info.body.azp || info.body.aud;
+  if (aud !== clientId) return { ok: false, error: 'accesso-non-valido' };
+  if (Number(info.body.expires_in) <= 0) return { ok: false, error: 'accesso-scaduto' };
+  // Il market accetta solo l'accesso "nome ed email": un token con permessi su Drive viene rifiutato.
+  if (/auth\/drive/.test(String(info.body.scope || ''))) return { ok: false, error: 'accesso-troppo-ampio' };
+  // Il token del market ha solo i permessi "openid email profile": nome ed email arrivano da userinfo.
+  var me = fetchJson('https://openidconnect.googleapis.com/v1/userinfo', { Authorization: 'Bearer ' + token });
+  if (!me || me.status !== 200 || !me.body || !me.body.email) return { ok: false, error: 'accesso-non-valido' };
+  if (me.body.email_verified === false || me.body.email_verified === 'false') return { ok: false, error: 'accesso-non-valido' };
+  var email = String(me.body.email).toLowerCase();
+  var name = marketText(me.body.name, 80) || 'Allenatore';
+  return { ok: true, email: email, name: name };
+}
+
+function marketIsAdmin(email, adminEmail) {
+  return !!email && String(email).toLowerCase() === String(adminEmail).toLowerCase();
+}
+
+/** Conta le pubblicazioni dell'ultimo giorno per un'email (log: [{email, at}]). */
+function marketRecentCount(log, email, nowMs) {
+  var since = nowMs - 24 * 3600 * 1000;
+  return (log || []).filter(function (r) { return r.email === email && Date.parse(r.at) >= since; }).length;
+}
+
+function marketNewId(nowMs, rand) {
+  return 'mx-' + nowMs.toString(36) + '-' + Math.floor(rand * 1e9).toString(36);
+}

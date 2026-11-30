@@ -1,6 +1,6 @@
-// Dati di esempio precaricati al primo avvio (R25, decisione: flag "example", eliminabili).
+// Dati di prova per i test (piano I° trimestre + 16 giochi). Fino alla v1.9 erano gli esempi precaricati nell'app.
 // Fonte: "E Obiettivi I trimestre.doc" (refusi corretti: "placare" -> "placcare").
-import { newExercise, newPlan, newPlanSession, newBlock, findExerciseByName, SEED_TIME } from './model.js';
+import { newExercise, newPlan, newPlanSession, newBlock, findExerciseByName, SEED_TIME } from '../app/js/model.js';
 
 export const SEED_GAMES = [
   'Staffetta con meta', 'Gioco dei nomi', 'Fulmine', 'Palla quadrata', 'Passaggio della palla in fila indiana seduti',

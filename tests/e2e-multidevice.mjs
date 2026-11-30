@@ -257,7 +257,14 @@ try {
   while (JSON.parse(sessionJson(sid).content).record.planItems[3].name !== 'Partita' && Date.now() - t0 < 20000) await settle(d1, 500);
   assert.equal(JSON.parse(sessionJson(sid).content).record.planItems[3].name, 'Partita', 'salvato dopo "Fine allenamento"');
 
-  console.log('• D1: libreria e rosa');
+  console.log('• D1: libreria, rosa e un piano (dalla v1.10 non ci sono più esempi precaricati)');
+  await addExercise(d1, 'Fulmine');
+  const fulmineId = (await d1.evaluate(() => new Promise((res) => { const r = indexedDB.open('rugby-coach'); r.onsuccess = () => { const g = r.result.transaction('exercises').objectStore('exercises').getAll(); g.onsuccess = () => res(g.result); }; }))).find((e) => e.name === 'Fulmine').id;
+  await d1.goto(BASE + '#/?t=piani'); await ready(d1);
+  await d1.getByRole('button', { name: '+ Nuovo piano' }).click();
+  await d1.waitForURL(/piano\/([^/]+)/);
+  const planId = /piano\/([^/]+)/.exec(d1.url())[1];
+  await settle(d1, 800);
   await addExercise(d1, 'Esercizio D1');
   await addPlayer(d1, 'Giocatore D1');
   await saveAll(d1);
@@ -277,7 +284,7 @@ try {
   await settle(d2, 5000);
   assert.equal(appFiles().length, nAfterD2, 'il collegamento del nuovo telefono non duplica nulla');
 
-  console.log('• D2: aggiunge e CANCELLA un esempio; D1 aggiunge ancora: niente si perde');
+  console.log('• D2: aggiunge e CANCELLA un esercizio di D1; D1 aggiunge ancora: niente si perde');
   await addExercise(d2, 'Esercizio D2');
   await addPlayer(d2, 'Giocatore D2');
   await d2.goto(BASE + '#/libreria'); await ready(d2);
@@ -289,7 +296,7 @@ try {
   await saveAll(d2);
   let lib = collection('exercise');
   assert.ok(lib.names.includes('Esercizio D1') && lib.names.includes('Esercizio D2') && !lib.names.includes('Fulmine'), lib.names.join(', '));
-  assert.ok(lib.tombs.exercise['seed-ex-fulmine']);
+  assert.ok(lib.tombs.exercise[fulmineId]);
   await addExercise(d1, 'Esercizio D1-bis');
   await addPlayer(d1, 'Giocatore D1-bis');
   await saveAll(d1);
@@ -315,7 +322,8 @@ try {
   await waitUntil(() => !docxText(drive.files.get(docxId)).includes('Mastino'), 'riga tolta anche nel .docx su Drive');
   assert.equal(docxF().id, docxId, 'stesso file');
   assert.equal(appFiles().length, nBefore, 'nessun file nuovo');
-  assert.ok(!JSON.parse(sessionJson(sid).content).record.planItems.some((p) => p.name === 'Mastino'));
+  // .json e .docx sono due caricamenti distinti: aspetta anche il .json (l'ordine non è garantito)
+  await waitUntil(() => !JSON.parse(sessionJson(sid).content).record.planItems.some((p) => p.name === 'Mastino'), 'riga tolta anche nel .json su Drive');
 
   console.log('• D1: elimino il piano (con rete) → i suoi file vanno nel CESTINO di Drive e nell\'indice "Eliminati"');
   const planFiles = appFiles().filter((f) => f.appProperties?.rcKind === 'plan');
@@ -330,7 +338,7 @@ try {
   await waitUntil(() => planFiles.every((f) => drive.files.get(f.id).trashed), 'file del piano nel cestino');
   await waitUntil(() => appFiles().some((f) => f.appProperties?.rcKind === 'tombstones'), 'indice eliminati su Drive');
   const idx = () => JSON.parse(appFiles().find((f) => f.appProperties?.rcKind === 'tombstones').content).tombstones;
-  assert.ok(idx().plan['seed-plan-trimestre-1']);
+  assert.ok(idx().plan[planId]);
   assert.equal(appFiles().filter((f) => f.name.includes('Eliminati')).length, 1);
 
   console.log('• D2 SENZA RETE: elimino l\'allenamento → resta in attesa; torna la rete → cestino');
@@ -362,7 +370,7 @@ try {
   assert.ok(!ex3.includes('Fulmine'));
   assert.deepEqual((await localNames(d3, 'players')).sort(), ['Giocatore D1', 'Giocatore D1-bis', 'Giocatore D2']);
   assert.ok(!(await localIds(d3, 'sessions')).includes(sid), 'allenamento eliminato: non recuperato');
-  assert.ok(!(await localIds(d3, 'plans')).includes('seed-plan-trimestre-1'), 'piano di esempio eliminato: tolto anche dal nuovo telefono');
+  assert.ok(!(await localIds(d3, 'plans')).includes(planId), 'piano eliminato: non recuperato dal nuovo telefono');
   await d3.goto(BASE + '#/impostazioni'); await ready(d3);
   await shot(d3, '34-telefono-impostazioni-collegato');
   await settle(d3, 4000);

@@ -198,7 +198,9 @@ export function exerciseRead(root, { id }) {
       body.append(h('div.read-exercise',
         h('div.read-card-text',
           facts([['Categorie adatte', (e.categories || []).join(' · ')], ['Durata tipica', toInt(e.durationMin) ? toInt(e.durationMin) + ' min' : ''],
-            ['Spazio', e.space], ['Dove si trova', groupBadge(e)]]),
+            ['Spazio', e.space], ['Dove si trova', groupBadge(e)],
+            ['Dal market', e.market && e.market.id ? 'di ' + String(e.market.author || 'un allenatore').slice(0, 80) : ''],
+            ['Nel market', e.marketPublished && e.marketPublished.id ? 'Pubblicato il ' + formatDateIT(String(e.marketPublished.at || '').slice(0, 10)) : '']]),
           field('Descrizione / regole', e.description), field('Obiettivi', e.objectives), field('Parole chiave', e.keywords), field('Materiale', e.materials),
           [e.description, e.objectives, e.keywords, e.materials].some(has) ? null : h('p.read-empty', 'Ancora nessuna descrizione: tocca "✎ Modifica" per completarlo.')),
         drawing(e.drawing, e.name) || h('div.ex-thumb.none.read-nodrawing', 'Nessun disegno')));

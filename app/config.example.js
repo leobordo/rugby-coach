@@ -5,4 +5,6 @@ export default {
   // Facoltativi: abilitano in Impostazioni → Avanzate la scelta di una cartella esistente con Google Picker.
   // apiKey: 'AIzaSy...',   // chiave API limitata ai siti dell'app + https://docs.google.com/*
   // appId: '123456789012', // numero del progetto Google Cloud
+  // Facoltativo: market degli esercizi (web app Google Apps Script, vedi market/README.md). Vuoto = market nascosto.
+  // marketUrl: 'https://script.google.com/macros/s/.../exec',
 };

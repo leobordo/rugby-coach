@@ -1,7 +1,6 @@
-// Accesso ai dati: CRUD dei record, impostazioni, export/import, seed. Emette eventi su `bus`.
+// Accesso ai dati: CRUD dei record, impostazioni, export/import. Emette eventi su `bus`.
 import { openDB } from './db.js';
-import { STORE_OF_KIND, SYNCABLE_KINDS, COLLECTION_OF_KIND, nowISO, buildBackup, parseBackup, mergeDecision, migrateRecord, mergeCollection, SCHEMA_VERSION, scopeOf, isGroupId, recordTitle, isEmptySession } from './model.js';
-import { buildSeed } from './seed.js';
+import { STORE_OF_KIND, SYNCABLE_KINDS, COLLECTION_OF_KIND, nowISO, buildBackup, parseBackup, mergeDecision, migrateRecord, mergeCollection, SCHEMA_VERSION, scopeOf, isGroupId, recordTitle, isEmptySession, SEED_TIME } from './model.js';
 
 export const bus = new EventTarget();
 export const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
@@ -133,11 +132,17 @@ export async function getGroupTombstones(gid) { return { ...(((await getSetting(
 // finiranno nel cestino di Drive) e ricevono una tombstone, così non "resuscitano" dal recupero su altri telefoni.
 // Esercizi e giocatori: tombstone + la raccolta (libreria / rosa) viene rigenerata senza l'elemento.
 // Elementi di un gruppo: la tombstone va nei file del gruppo (gli altri allenatori lo vedono sparire).
-export async function remove(kind, id) {
+// `at`: data della tombstone (di solito adesso; per gli esempi la loro data fissa, vedi removeUntouchedExamples).
+export async function remove(kind, id, { at = null } = {}) {
   const rec = await db.get(STORE_OF_KIND[kind], id);
   const gid = scopeOf(rec);
   await db.delete(STORE_OF_KIND[kind], id);
-  if (COLLECTION_OF_KIND[kind] || SYNCABLE_KINDS.includes(kind)) await setTombstones(kind, { ...(await getTombstones(kind, gid)), [id]: nowISO() }, gid);
+  if (COLLECTION_OF_KIND[kind] || SYNCABLE_KINDS.includes(kind)) {
+    const tombs = await getTombstones(kind, gid);
+    const when = at || nowISO();
+    if (!tombs[id] || Date.parse(tombs[id]) < Date.parse(when)) tombs[id] = when;
+    await setTombstones(kind, tombs, gid);
+  }
   if (gid && rec) await logGroupDeletion(gid, rec);
   if (SYNCABLE_KINDS.includes(kind)) {
     if (deleteHook) await deleteHook(kind, id, gid);
@@ -224,37 +229,41 @@ export async function mergeRemoteCollection(kind, remoteItems, remoteTombs, { sc
   return res;
 }
 
-export async function seedIfNeeded() {
-  const meta = await getSetting('meta', {});
-  if (meta.seeded) return false;
-  const { exercises, plans } = buildSeed();
-  await db.putMany('exercises', exercises);
-  await db.putMany('plans', plans);
-  await setSetting('meta', { ...meta, seeded: true, seededAt: nowISO() });
-  return true;
-}
-
-// Reinserisce solo gli esempi mancanti (stessi id stabili): non tocca quelli modificati dall'utente
-export async function reloadExamples() {
-  const { exercises, plans } = buildSeed();
-  const missing = async (store, list) => { const out = []; for (const r of list) if (!(await db.get(store, r.id))) out.push(r); return out; };
-  await db.putMany('exercises', await missing('exercises', exercises));
-  await db.putMany('plans', await missing('plans', plans));
-  emit('imported', {});
-}
-
-export async function deleteExamples() {
+// v1.10: niente più esempi precaricati. Una volta sola si tolgono dal dispositivo gli esempi mai modificati
+// (example === true; toccarne uno lo rende "dell'utente" e resta). La migrazione NON manda nulla nel cestino di
+// Drive: un altro dispositivo potrebbe aver modificato lo stesso esempio (stesso id) e il file su Drive sarebbe la
+// sua versione. Qui si toglie solo la copia locale, con una tombstone alla data fissa degli esempi (SEED_TIME):
+// - una versione modificata altrove (sempre più recente) vince: alla ricezione torna su questo dispositivo;
+// - i file su Drive di un esempio intatto vanno nel cestino solo quando la ricezione (o il ripristino su un telefono
+//   nuovo) ne scarica il contenuto e conferma che è ancora l'esempio intatto (updatedAt <= tombstone).
+// Libreria: la raccolta si unisce sempre con quella su Drive prima di essere riscritta, quindi un esercizio
+// modificato altrove resta.
+export async function removeUntouchedExamples() {
+  const meta = (await getSetting('meta', {})) || {};
+  if (meta.examplesRemoved) return 0;
   let n = 0;
+  const kinds = new Set();
   for (const kind of Object.keys(STORE_OF_KIND)) {
-    const items = (await list(kind)).filter((r) => r.example);
-    for (const r of items) { await remove(kind, r.id); n++; }
+    for (const r of await list(kind)) {
+      if (r.example !== true || scopeOf(r)) continue;
+      await db.delete(STORE_OF_KIND[kind], r.id);
+      if (COLLECTION_OF_KIND[kind] || SYNCABLE_KINDS.includes(kind)) {
+        const tombs = await getTombstones(kind);
+        if (!tombs[r.id] || Date.parse(tombs[r.id]) < Date.parse(SEED_TIME)) { tombs[r.id] = SEED_TIME; await setTombstones(kind, tombs); }
+      }
+      // la voce della coda per Drive si dimentica (nessun invio, nessun cestino da qui)
+      if (SYNCABLE_KINDS.includes(kind) && forgetHook) await forgetHook(kind, r.id);
+      kinds.add(kind);
+      emit('removed', { kind, id: r.id });
+      n++;
+    }
   }
-  return n;
-}
-
-export async function countExamples() {
-  let n = 0;
-  for (const kind of Object.keys(STORE_OF_KIND)) n += (await list(kind)).filter((r) => r.example).length;
+  if (dirtyHook) {
+    if ([...kinds].some((k) => SYNCABLE_KINDS.includes(k))) await dirtyHook('deleted', 'all'); // indice delle eliminazioni
+    for (const k of kinds) if (COLLECTION_OF_KIND[k]) await dirtyHook(COLLECTION_OF_KIND[k], 'all');
+  }
+  await setSetting('meta', { ...((await getSetting('meta', {})) || {}), examplesRemoved: true });
+  if (n) emit('imported', {});
   return n;
 }
 
@@ -263,5 +272,5 @@ export async function wipeAll() {
   await setSetting('tombstones', {});
   await setSetting('gtombs', {});
   const meta = await getSetting('meta', {});
-  await setSetting('meta', { ...meta, seeded: true });
+  await setSetting('meta', { ...meta, examplesRemoved: true });
 }

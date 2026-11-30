@@ -7,8 +7,9 @@ import * as sync from '../app-sync.js';
 import { recordTitle, STORE_OF_KIND, todayISO, SESSION_MODULES, DEFAULT_MODULES, MODULE_ORDER, sanitizeModules, CATEGORIES } from '../model.js';
 import { pageHeader, myCategories } from './common.js';
 import { groupsCard } from './groups.js';
+import { marketAdminButton } from './market.js';
 
-export const APP_VERSION = '1.9.1';
+export const APP_VERSION = '1.10.1';
 
 const folderUrl = (f) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(f.folderId);
 
@@ -233,14 +234,12 @@ async function advancedSection(rerender) {
   })();
   adv.append(data);
 
-  // ----- Esempi e cancellazione -----
-  const nEx = await repo.countExamples();
-  adv.append(h('div.adv-group', h('h3', 'Dati di esempio e pulizia'),
+  // ----- Market (solo per chi lo gestisce) -----
+  { const mb = marketAdminButton(); if (mb) adv.append(mb); }
+
+  // ----- Cancellazione -----
+  adv.append(h('div.adv-group', h('h3', 'Pulizia'),
     h('div.btn-row',
-      nEx ? h('button.btn', { type: 'button', on: { click: async () => {
-        if (!(await confirmDialog(`Eliminare ${nEx} elementi di esempio (piano I° trimestre e giochi)?`, { okText: 'Elimina esempi', danger: true }))) return;
-        const n = await repo.deleteExamples(); toast(`${n} elementi eliminati.`, 'ok'); location.reload();
-      } } }, `Elimina dati di esempio (${nEx})`) : h('button.btn', { type: 'button', on: { click: async () => { await repo.reloadExamples(); toast('Esempi ricaricati.', 'ok'); location.reload(); } } }, 'Ricarica dati di esempio'),
       h('button.btn.danger', { type: 'button', on: { click: async () => {
         if (!(await confirmDialog('Cancellare TUTTI i dati da questo telefono? I file su Drive non vengono toccati.', { okText: 'Cancella tutto', danger: true }))) return;
         await repo.wipeAll(); toast('Dati cancellati.', 'ok'); location.hash = '#/'; location.reload();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../app/js/model.js';
-import { buildSeed, SEED_GAMES } from '../app/js/seed.js';
+import { buildSeed, SEED_GAMES } from './sample-data.mjs';
 import { sampleSession } from './fixtures.mjs';
 const { resolveDeletions } = M;
 
@@ -108,7 +108,7 @@ test('moveItem / removeItem ai limiti', () => {
   assert.equal(M.removeItem(a, 5), null);
 });
 
-test('seed: piano I° trimestre con 8 sedute e 16 giochi di esempio (R25)', () => {
+test('dati di prova (ex esempi): piano I° trimestre con 8 sedute e 16 giochi di esempio (R25)', () => {
   const { exercises, plans } = buildSeed();
   assert.equal(exercises.length, SEED_GAMES.length);
   assert.equal(exercises.length, 16);
@@ -219,7 +219,7 @@ test('utilità: date, numeri romani, stagione, under', () => {
   assert.equal(M.isBlankValue({ id: 'x', name: 'a' }), false);
 });
 
-test('seed: id e date stabili (stesso esempio = stesso id su ogni dispositivo, più vecchio di ogni modifica)', () => {
+test('dati di prova (ex esempi): id e date stabili (stesso esempio = stesso id su ogni dispositivo, più vecchio di ogni modifica)', () => {
   const a = buildSeed(), b = buildSeed();
   assert.deepEqual(a.exercises.map((e) => e.id), b.exercises.map((e) => e.id));
   assert.equal(a.plans[0].id, b.plans[0].id);
@@ -329,4 +329,19 @@ test('le mie categorie: scelta valida, scelte da offrire, cosa resta negli elenc
   assert.equal(M.inMyCategories(['U6', 'U8'], mine), false, 'solo categorie che non alleno: nascosto');
   assert.equal(M.inMyCategories(['U8', 'U10'], mine), true, 'almeno una delle mie: visibile');
   assert.equal(M.inMyCategories(['Seniores'], mine), true, 'categoria non in elenco: non si nasconde');
+});
+
+test('v1.10: esempi tolti con tombstone alla loro data fissa: sparisce solo l\'esempio intatto, la copia modificata resta', () => {
+  const intact = { id: 'seed-ex-fulmine', kind: 'exercise', name: 'Fulmine', example: true, updatedAt: M.SEED_TIME };
+  const edited = { id: 'seed-ex-mastino', kind: 'exercise', name: 'Mastino (mio)', example: false, updatedAt: '2026-10-01T10:00:00.000Z' };
+  // il dispositivo che migra ha tolto entrambi gli esempi intatti; un altro dispositivo aveva modificato Mastino
+  const tombs = { 'seed-ex-fulmine': M.SEED_TIME, 'seed-ex-mastino': M.SEED_TIME };
+  const r = M.mergeCollection({ local: [intact, edited], localTombs: {}, remote: [], remoteTombs: tombs });
+  assert.deepEqual(r.items.map((x) => x.id), ['seed-ex-mastino']);
+  assert.deepEqual(r.deletes, ['seed-ex-fulmine']);
+  // piano di esempio (indice delle eliminazioni): stessa regola
+  const d = M.resolveDeletions({ remoteTombs: { 'seed-plan-trimestre-1': M.SEED_TIME }, updatedOf: () => M.SEED_TIME });
+  assert.deepEqual(d.remove, ['seed-plan-trimestre-1']);
+  const k = M.resolveDeletions({ remoteTombs: { 'seed-plan-trimestre-1': M.SEED_TIME }, updatedOf: () => '2026-10-01T10:00:00.000Z' });
+  assert.deepEqual(k.remove, []); assert.deepEqual(k.revive, ['seed-plan-trimestre-1'], 'la versione modificata vince');
 });

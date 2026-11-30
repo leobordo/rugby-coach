@@ -7,6 +7,7 @@ import { safeThumb, safeAnim } from '../board/model.js';
 import { recordTitle, sortCategories, normName, exerciseFromRow, deepClone, merge3, conflictCopy, sameRecordContent, scopeOf, authorName, duplicateRecord, sanitizeMyCategories, inMyCategories } from '../model.js';
 import { buildDocxFiles, loadDocx } from '../artifacts.js';
 import { shareOrDownload } from '../share.js';
+import { publishMenuItem } from './market.js';
 
 // ---------- "Le mie categorie" (Impostazioni › Le mie categorie): lettura sincrona dalla copia in memoria ----------
 export function myCategories() { return sanitizeMyCategories((repo.peekSetting('prefs', {}) || {}).myCategories); }
@@ -177,7 +178,7 @@ export function backFromEdit(rec) { return () => (repo.isDraft(rec.kind, rec.id)
 
 // Voci del menu "⋯" di una scheda (elenco e pagina di lettura): Modifica, Duplica, Elimina
 export function recordMenuItems(rec, { title = '', onDuplicated, onDeleted } = {}) {
-  return [
+  const items = [
     h('button.btn', { type: 'button', on: { click: () => { sync.renewInGesture(); location.hash = editHref(rec); } } }, '✎ Modifica'),
     h('button.btn', { type: 'button', on: { click: async () => {
       const d = duplicateRecord(rec);
@@ -191,6 +192,10 @@ export function recordMenuItems(rec, { title = '', onDuplicated, onDeleted } = {
       if (onDeleted) onDeleted(); else location.hash = listHref(rec.kind);
     } } }, '🗑 Elimina'),
   ];
+  // esercizio della propria libreria: "Pubblica nel market" (prima di Elimina)
+  const pub = publishMenuItem(rec);
+  if (pub) items.splice(2, 0, pub);
+  return items;
 }
 
 export function pageHeader(title, { sub, actions = [], back } = {}) {

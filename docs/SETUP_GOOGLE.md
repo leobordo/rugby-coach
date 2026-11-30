@@ -22,6 +22,15 @@ La chiave API e l'App ID servono **solo** per entrare in un gruppo (Google Picke
 "usa un'altra cartella"; il collegamento personale resta di un tocco, senza Picker. Le sezioni seguenti servono per rifare la configurazione da zero
 (es. un nuovo progetto o un fork pubblicato su un altro dominio).
 
+## Market degli esercizi (facoltativo)
+
+Il market è una web app Google Apps Script separata (codice, API e pubblicazione in [`market/README.md`](../market/README.md)).
+Una volta pubblicata, metti il suo indirizzo in `app/config.js` come `marketUrl` (vedi `app/config.example.js`); senza
+`marketUrl` il market è nascosto nell'app. Lo script verifica il token di accesso dell'app con `tokeninfo` (deve essere
+stato emesso per lo stesso Client ID: `CLIENT_ID` in `market/Code.gs`) e ricava nome ed email da `userinfo`. Per il
+market l'app chiede un accesso separato con i soli scope `openid email profile` (non sensibili: aggiungili in
+**Google Auth Platform → Accesso ai dati**); il token di Drive non viene mai inviato al market. Le richieste POST usano `Content-Type: text/plain` (niente preflight CORS).
+
 ## 1. Progetto e API
 
 1. <https://console.cloud.google.com/> → selettore progetti → **Nuovo progetto** (es. `Rugby Coach`).

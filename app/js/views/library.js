@@ -4,6 +4,7 @@ import * as repo from '../repo.js';
 import { newExercise, duplicateRecord, normName, visibleCategories, inMyCategories } from '../model.js';
 import { autosaver, pageHeader, drawingCell, shareButton, confirmDelete, scopeFilter, matchScope, newScopeFrom, groupBadge, scopeBar, drawingSrc, moreMenu, recordMenuItems, viewHref, editHref, backFromEdit, finishButton, myCategories, hiddenByCategoryHint } from './common.js';
 import * as sync from '../app-sync.js';
+import { libraryTabs, marketEnabled } from './market.js';
 
 export async function libraryView(root, params, query) {
   const filters = { q: '', cat: query.get('cat') || '' };
@@ -18,11 +19,13 @@ export async function libraryView(root, params, query) {
   const hiddenBox = h('div.hidden-box');
   const shareLib = shareButton(async () => ({ kind: 'library', id: 'all', exercises: (await repo.list('exercise')).sort((a, b) => String(a.name).localeCompare(String(b.name), 'it')) }), null, { label: '↗ Condividi la libreria', cls: '' });
   root.append(pageHeader('Libreria esercizi', { sub: 'Disegna un esercizio una volta e riusalo negli allenamenti.', actions: [shareLib] }),
+    libraryTabs('lib') || '',
     h('div.list-toolbar',
       h('button.btn.primary.big', { type: 'button', on: { click: async () => { const e = newExercise(); const gid = newScopeFrom(filters.scope); if (gid) e.groupId = gid; await repo.save(e); location.hash = editHref(e); } } }, '+ Nuovo esercizio'),
       h('div.filters', search, catSel)),
     scopeBox, grid, hiddenBox);
   drawScope();
+  if (marketEnabled()) sync.preloadMarketAccess(); // "Pubblica nel market" apre l'accesso subito nel tocco
   search.addEventListener('input', () => { filters.q = normName(search.value); render(); });
   catSel.addEventListener('change', () => { filters.cat = catSel.value; render(); });
 
@@ -43,15 +46,18 @@ export async function libraryView(root, params, query) {
           drawingSrc(e.drawing) ? h('img.ex-thumb', { src: drawingSrc(e.drawing), alt: 'Disegno ' + e.name }) : h('div.ex-thumb.none', 'Nessun disegno'),
           h('strong', e.name || '(senza nome)'),
           h('small', [(e.categories || []).join(' '), e.durationMin ? e.durationMin + ' min' : ''].filter(Boolean).join(' · ') || ' ')),
-        h('div.ex-foot', e.example ? h('span.badge.example', 'esempio') : null, groupBadge(e),
+        h('div.ex-foot', e.market ? h('span.badge.market', 'Dal market') : null, e.marketPublished ? h('span.badge.market', 'Pubblicato') : null, groupBadge(e),
           moreMenu(recordMenuItems(e, { title: e.name || 'Esercizio senza nome', onDuplicated: () => render(), onDeleted: () => render() }), { label: '⋯' }))));
     }
   }
   await render();
   // novità ricevute da un altro dispositivo: la libreria si aggiorna da sola
   const onImported = () => { if (grid.isConnected) render(); };
+  // un esercizio salvato da qui (es. "Pubblicato nel market", aggiunto dal market): si aggiorna anche l'elenco
+  const onSaved = (ev) => { if (ev.detail && ev.detail.kind === 'exercise' && grid.isConnected && !grid.querySelector('details[open]')) render(); };
   repo.bus.addEventListener('imported', onImported);
-  return () => repo.bus.removeEventListener('imported', onImported);
+  repo.bus.addEventListener('saved', onSaved);
+  return () => { repo.bus.removeEventListener('imported', onImported); repo.bus.removeEventListener('saved', onSaved); };
 }
 
 export async function exerciseView(root, { id }) {
@@ -67,7 +73,6 @@ export async function exerciseView(root, { id }) {
     } } }, 'Elimina')] }),
   scopeBar(e, saver) || '',
   h('div.sheet.exercise-form',
-    e.example ? h('p.hint', 'Esercizio di esempio precaricato: completa descrizione, obiettivi e disegno.') : null,
     h('div.ex-form-grid',
       h('div.ex-form-left',
         h('label.field', h('span.field-label', 'Nome'), textInput(e, 'name', changed, { cls: 'big' })),

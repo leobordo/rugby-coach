@@ -1,0 +1,117 @@
+// Test della web app del market (market/Code.gs) con servizi Apps Script simulati.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+function fakeServices(users) {
+  let seq = 0;
+  const mkFile = (name, content) => ({
+    id: 'f' + (++seq), name, content, trashed: false,
+    getBlob() { return { getDataAsString: () => this.content }; },
+    setContent(c) { this.content = c; }, setTrashed(t) { this.trashed = t; }, isTrashed() { return this.trashed; },
+    getId() { return this.id; }, getUrl() { return 'https://drive/' + this.id; }, getName() { return this.name; },
+  });
+  const iter = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
+  const mkFolder = (name) => {
+    const f = mkFile(name, null);
+    f.files = []; f.folders = [];
+    f.getFilesByName = (n) => iter(f.files.filter((x) => x.name === n && !x.trashed));
+    f.getFoldersByName = (n) => iter(f.folders.filter((x) => x.name === n && !x.trashed));
+    f.createFile = (n, c) => { const x = mkFile(n, c); f.files.push(x); return x; };
+    f.createFolder = (n) => { const x = mkFolder(n); f.folders.push(x); return x; };
+    return f;
+  };
+  const all = {};
+  const props = {};
+  return {
+    all,
+    DriveApp: {
+      createFolder: (n) => { const f = mkFolder(n); all[f.id] = f; return f; },
+      getFolderById: (id) => { if (!all[id]) throw new Error('no'); return all[id]; },
+    },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    UrlFetchApp: {
+      fetch(url, opts) {
+        const tok = url.includes('tokeninfo') ? decodeURIComponent((url.split('access_token=')[1] || '')) : String((opts.headers || {}).Authorization || '').replace('Bearer ', '');
+        const u = users[tok];
+        let status = 200; let body;
+        if (url.includes('tokeninfo')) body = u ? { azp: '613972924268-728rj0ug6s50d6a5ursccrs16ug6fa6b.apps.googleusercontent.com', expires_in: '900' } : (status = 400, { error: 'invalid_token' });
+        else body = u ? { email: u.email, email_verified: true, name: u.name } : (status = 401, {});
+        return { getResponseCode: () => status, getContentText: () => JSON.stringify(body) };
+      },
+    },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ text: s, setMimeType() { return this; } }) },
+    console: { log() {}, error() {} },
+  };
+}
+
+function load(users) {
+  const ctx = fakeServices(users);
+  vm.createContext(ctx);
+  for (const f of ['core.gs', 'Code.gs']) vm.runInContext(readFileSync(new URL('../market/' + f, import.meta.url), 'utf8'), ctx);
+  const get = (p) => JSON.parse(ctx.doGet({ parameter: p }).text);
+  const post = (b) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(b) } }).text);
+  return { ctx, get, post };
+}
+
+const USERS = { tokA: { email: 'anna@gmail.com', name: 'Anna Rossi' }, tokL: { email: 'bordonileonardo@gmail.com', name: 'Leonardo Bordoni' } };
+const EX = { name: 'Gioco della coda', categories: ['U6'], keywords: ['riscaldamento'], drawing: { items: [{ type: 'ball', x: 1, y: 2 }], thumb: 'data:image/png;base64,AAAA' } };
+
+test('pubblica, elenca e scarica un esercizio', () => {
+  const { get, post } = load(USERS);
+  assert.deepEqual(get({ action: 'list' }), { ok: true, v: 1, total: 0, offset: 0, items: [] });
+  const r = post({ action: 'publish', token: 'tokA', exercise: EX });
+  assert.equal(r.ok, true);
+  const list = get({ action: 'list', q: 'coda' });
+  assert.equal(list.total, 1);
+  assert.equal(list.items[0].author, 'Anna Rossi');
+  assert.equal(list.items[0].thumb, EX.drawing.thumb);
+  assert.equal(JSON.stringify(list).includes('anna@gmail.com'), false, 'l\'email non è mai pubblica');
+  const one = get({ action: 'get', id: r.id });
+  assert.equal(one.item.exercise.drawing.items.length, 1);
+  assert.equal(get({ action: 'get', id: 'mx-nope' }).error, 'non-trovato');
+  assert.equal(get({ action: 'get', id: '../x' }).error, 'id-non-valido');
+});
+
+test('senza accesso valido non si pubblica; richieste rotte gestite', () => {
+  const { post, ctx } = load(USERS);
+  assert.equal(post({ action: 'publish', token: 'falso', exercise: EX }).ok, false);
+  assert.equal(post({ action: 'publish', token: 'tokA', exercise: { name: '' } }).error, 'nome-mancante');
+  assert.equal(JSON.parse(ctx.doPost({ postData: { contents: '{rotto' } }).text).error, 'richiesta-non-valida');
+  assert.equal(JSON.parse(ctx.doPost({}).text).error, 'richiesta-troppo-grande');
+});
+
+test('solo l\'amministratore elimina', () => {
+  const { get, post } = load(USERS);
+  const { id } = post({ action: 'publish', token: 'tokA', exercise: EX });
+  assert.equal(post({ action: 'delete', token: 'tokA', id }).error, 'non-autorizzato');
+  assert.deepEqual(post({ action: 'me', token: 'tokA' }), { ok: true, name: 'Anna Rossi', isAdmin: false });
+  assert.deepEqual(post({ action: 'me', token: 'tokL' }), { ok: true, name: 'Leonardo Bordoni', isAdmin: true });
+  assert.equal(post({ action: 'delete', token: 'tokL', id }).ok, true);
+  assert.equal(get({ action: 'list' }).total, 0);
+  assert.equal(get({ action: 'get', id }).error, 'non-trovato');
+});
+
+test('limite di pubblicazioni giornaliere', () => {
+  const { post } = load(USERS);
+  for (let i = 0; i < 30; i++) assert.equal(post({ action: 'publish', token: 'tokA', exercise: { name: 'E' + i } }).ok, true);
+  assert.equal(post({ action: 'publish', token: 'tokA', exercise: { name: 'troppo' } }).error, 'troppe-pubblicazioni');
+  assert.equal(post({ action: 'publish', token: 'tokL', exercise: { name: 'altro utente' } }).ok, true);
+});
+
+test('catalogo rovinato: si ferma con un errore invece di cancellare l\'elenco', () => {
+  const { get, post, ctx } = load(USERS);
+  post({ action: 'publish', token: 'tokA', exercise: EX });
+  post({ action: 'publish', token: 'tokA', exercise: { name: 'Secondo' } });
+  const root = Object.values(ctx.all)[0];
+  const cat = root.files.find((f) => f.name === 'catalogo.json');
+  const good = cat.content;
+  cat.content = '{rotto';
+  assert.equal(get({ action: 'list' }).error, 'errore-server');
+  assert.equal(post({ action: 'publish', token: 'tokA', exercise: { name: 'Terzo' } }).error, 'errore-server');
+  assert.equal(cat.content, '{rotto', 'il file rovinato non viene sovrascritto');
+  cat.content = good;
+  assert.equal(get({ action: 'list' }).total, 2);
+});

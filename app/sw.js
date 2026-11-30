@@ -1,6 +1,6 @@
 // Service worker: mette in cache l'app shell per l'uso offline (R23).
 // Aggiornare VERSION a ogni rilascio. L'elenco PRECACHE è verificato da tests/sw.test.mjs.
-const VERSION = 'rc-v1.9.1';
+const VERSION = 'rc-v1.10.1';
 const PRECACHE = [
   './',
   './index.html',
@@ -15,7 +15,6 @@ const PRECACHE = [
   './icons/apple-touch-icon.png',
   './js/main.js',
   './js/model.js',
-  './js/seed.js',
   './js/db.js',
   './js/repo.js',
   './js/ui.js',
@@ -38,6 +37,8 @@ const PRECACHE = [
   './js/views/match.js',
   './js/views/plan.js',
   './js/views/library.js',
+  './js/views/market.js',
+  './js/market.js',
   './js/views/roster.js',
   './js/views/settings.js',
   './js/views/groups.js',

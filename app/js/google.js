@@ -6,6 +6,11 @@ const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const GAPI_SRC = 'https://apis.google.com/js/api.js';
 const TOKEN_KEY = 'rc.google.token';
 const CONSENT_KEY = 'rc.google.consented'; // solo un flag (nessun dato sensibile) in localStorage
+// Market degli esercizi: accesso SEPARATO con i soli permessi "nome ed email" (nessun accesso a Drive).
+// Il suo token resta solo per la sessione (sessionStorage); al market non va mai il token di Drive.
+export const MARKET_SCOPE = 'openid email profile';
+const MARKET_TOKEN_KEY = 'rc.market.token';
+const MARKET_CONSENT_KEY = 'rc.market.consented';
 
 // Messaggi semplici per l'allenatore (mai i testi tecnici di Google)
 export const MSG = {
@@ -135,7 +140,69 @@ export function createGoogleAuth({ getConfig, storage = window.localStorage, leg
     });
   }
 
-  function reset() { tokenClient = null; tokenClientId = null; lastLoadError = null; }
+  function reset() { tokenClient = null; tokenClientId = null; lastLoadError = null; marketClient = null; marketClientId = null; }
+
+  // ----- accesso per il market (solo nome ed email) -----
+  const session = (() => { try { return window.sessionStorage; } catch { return null; } })();
+  let marketClient = null;
+  let marketClientId = null;
+  let marketPending = null;
+  let marketToken = null;
+  try { marketToken = JSON.parse((session && session.getItem(MARKET_TOKEN_KEY)) || 'null'); } catch { marketToken = null; }
+  if (marketToken && (typeof marketToken.access_token !== 'string' || !Number.isFinite(marketToken.expiresAt))) marketToken = null;
+  function getMarketToken() {
+    return marketToken && marketToken.expiresAt - 60e3 > Date.now() ? marketToken.access_token : null;
+  }
+  async function ensureMarketClient() {
+    const cfg = await getConfig();
+    if (!cfg.clientId) throw new GoogleSignInError('notConfigured');
+    await loadScript(GIS_SRC);
+    if (!marketClient || marketClientId !== cfg.clientId) {
+      marketClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: cfg.clientId,
+        scope: MARKET_SCOPE,
+        // Senza questo Google unisce i permessi già dati (Drive) anche nel token del market.
+        include_granted_scopes: false,
+        callback: (resp) => {
+          const p = marketPending; marketPending = null;
+          if (!p) return;
+          if (resp.error) { p.reject(new GoogleSignInError(mapGoogleError(resp))); return; }
+          if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, 'email')) { p.reject(new GoogleSignInError('denied')); return; }
+          marketToken = { access_token: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
+          try { if (session) session.setItem(MARKET_TOKEN_KEY, JSON.stringify(marketToken)); storage.setItem(MARKET_CONSENT_KEY, '1'); } catch { /* */ }
+          p.resolve(marketToken.access_token);
+        },
+        error_callback: (err) => {
+          const p = marketPending; marketPending = null;
+          if (p) p.reject(new GoogleSignInError(mapGoogleError(err)));
+        },
+      });
+      marketClientId = cfg.clientId;
+    }
+    return marketClient;
+  }
+  let marketLoading = null;
+  function preloadMarket() {
+    if (marketClient) return Promise.resolve(true);
+    if (!marketLoading) marketLoading = ensureMarketClient().then(() => true, () => false).finally(() => { marketLoading = null; });
+    return marketLoading;
+  }
+  // Va chiamata SINCRONAMENTE nel tocco (come signIn). Consenso esplicito solo la prima volta, poi prompt ''.
+  function marketSignIn() {
+    if (!marketClient) {
+      preloadMarket();
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      return Promise.reject(new GoogleSignInError(offline ? 'unreachable' : 'notReady'));
+    }
+    if (marketPending) { const old = marketPending; marketPending = null; old.reject(new GoogleSignInError('closed')); }
+    return new Promise((resolve, reject) => {
+      marketPending = { resolve, reject };
+      let consented = false;
+      try { consented = !!storage.getItem(MARKET_CONSENT_KEY); } catch { /* */ }
+      marketClient.requestAccessToken({ prompt: consented ? '' : 'consent' });
+    });
+  }
+  function clearMarketToken() { marketToken = null; try { if (session) session.removeItem(MARKET_TOKEN_KEY); } catch { /* */ } }
 
   async function signOut() {
     const t = token && token.access_token;
@@ -228,5 +295,6 @@ export function createGoogleAuth({ getConfig, storage = window.localStorage, leg
     });
   }
 
-  return { getValidToken, clearToken, preload, isReady, reset, signIn, signOut, pickFolder, preloadPicker, pickerIsReady, pickFilesNow, hasToken: () => !!getValidToken() };
+  return { getValidToken, clearToken, preload, isReady, reset, signIn, signOut, pickFolder,
+    getMarketToken, preloadMarket, marketSignIn, clearMarketToken, preloadPicker, pickerIsReady, pickFilesNow, hasToken: () => !!getValidToken() };
 }

@@ -42,6 +42,25 @@ export async function getConfig() {
 
 export function getFileConfig() { return { ...fileConfig }; }
 
+// ----- Market degli esercizi -----
+// Indirizzo della web app (config.js › marketUrl): senza, il market è nascosto
+export function marketUrl() {
+  const u = String(fileConfig.marketUrl || '').trim();
+  return /^https:\/\/[^\s]+$/.test(u) || /^http:\/\/localhost[:/]/.test(u) ? u : '';
+}
+// Accesso per il market: token SEPARATO con i soli permessi "nome ed email" (mai quello di Drive, che darebbe
+// accesso ai file dell'app). IMPORTANTE: chiamata in modo sincrono nel tocco (la finestra di Google si apre subito).
+export function marketTokenInGesture() {
+  if (!state.configured || !auth) return Promise.reject(new GoogleSignInError('notConfigured'));
+  const t = auth.getMarketToken();
+  if (t) return Promise.resolve(t);
+  return auth.marketSignIn();
+}
+// Token del market già valido in questa sessione (nessuna finestra): per chiedere "chi sono"
+export function currentMarketToken() { return auth ? auth.getMarketToken() : null; }
+// Prepara l'accesso del market (all'apertura delle pagine market/libreria), così il tocco lo apre subito
+export function preloadMarketAccess() { if (auth && state.configured && navigator.onLine) auth.preloadMarket(); }
+
 async function refreshState() {
   const cfg = await getConfig();
   const saved = await repo.getSetting('google', {}) || {};

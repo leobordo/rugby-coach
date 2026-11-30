@@ -14,10 +14,20 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Google Drive in one tap**: sign in once and a *Rugby Coach* folder is created (or found again). Each sheet is saved as a `.docx` that mirrors the paper original, and app data is kept in a separate *File per l'app* subfolder. Files are updated in place and never duplicated.
 - **Multi-device sync**: changes made on another phone or computer arrive automatically. Concurrent edits are merged per item, an open sheet is never overwritten, and conflicting versions are kept as copies instead of being lost. Deletions go to the Drive trash and propagate to every device.
 - **Coach groups**: create a group (e.g. "U12 squad"), invite other coaches with a link, and share drills, plans, sessions, matches and the squad list. Invites can be closed, members removed, and changes from other coaches show up with their name. When a teammate adds a drill or a plan, the others get a short notice in the app.
+- **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
 - **Share** any sheet or the drill library as a Word document through the phone's share sheet (WhatsApp, email, Drive…), even without Drive connected.
 - **Designed for phones and for non-technical coaches**: big buttons, plain language, advanced options tucked away. It also adapts to tablets and desktops, where pages sit in a single centred column aligned with the top bar.
 
 ## What's new
+
+**1.10.0** — drill market
+- New **🌍 Market** tab in the library: drills published by other coaches as cards (drawing, name, age groups, duration, author, date), with search, age-group filter and "show more". Opening a drill shows every field, the read-only drawing and "▶ Guarda" (watch) for multi-phase plays.
+- **"+ Aggiungi alla mia libreria"** (add to my library) makes a local copy with a new id, marked "Dal market · di <author>"; adding the same drill twice is not possible. The copy is a normal drill: it can be edited, used in sessions and saved to Drive.
+- **"Pubblica nel market"** (publish) from a drill's "⋯" menu: preview, clear rules (visible to every coach with your name; no children's names; only drills you can share), Google sign-in inside the tap when needed, small thumbnail generated on the device. Published drills are marked so they are not published twice by mistake ("publish again as new" only on request). Server errors are explained in plain Italian.
+- The maintainer sees "Elimina dal market" (remove from market) on every drill; the server enforces it.
+- **1.10.1**: the market gets its own Google sign-in with only `openid email profile` (name and email): the Drive access token, which can read the app's files, is never sent to the market, and the market token lives only for the session. The list thumbnail is now ~160 px and under 16,000 characters. The sample-data migration no longer trashes anything on Drive: an untouched sample's files are trashed only after a sync confirms that Drive still holds the untouched version, so a sample edited on another device always survives.
+- Everything coming from the market is treated as untrusted: text only through text nodes, thumbnails only as PNG/JPEG/WebP data URLs, drawings always sanitised; requests time out and nothing is requested while offline.
+- **No more preloaded sample drills and plan.** On update, sample items never edited by the user are removed from the device (and their Drive files go to the trash); samples the user had edited stay. The removal markers carry the samples' fixed date, so an edited copy on another device always wins and is kept.
 
 **1.9.1** — joining a group from a phone
 - Opening a group link with the same Google account that created the group (for example on your phone after creating it on the computer) now joins straight away, without the Google file window.
@@ -108,7 +118,7 @@ Already set up: the OAuth Client ID and the Picker API key are in `app/config.js
 
 Privacy notice: <https://leobordo.github.io/rugby-coach/privacy.html>
 
-All data, including players' names, stays on the user's device and, when connected, in their own Google Drive (and in the shared folder of any group they join). There are no servers of my own, no third parties and no analytics; the only external scripts are Google's, loaded only when Drive is used.
+All data, including players' names, stays on the user's device and, when connected, in their own Google Drive (and in the shared folder of any group they join). The only exception is the drill market, which receives just the drills a coach chooses to publish (shown with the author's Google profile name; the email is kept privately by the maintainer for abuse limits and removal requests). The market only ever receives a name-and-email sign-in, never access to Drive files. No third parties and no analytics; the only external scripts are Google's, loaded only when Drive is used.
 
 ## License
 
