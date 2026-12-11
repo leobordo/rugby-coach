@@ -84,6 +84,21 @@ L'app non ha più esercizi e piani di esempio precaricati: si parte da una libre
 market). Gli esempi delle versioni precedenti mai modificati vengono tolti anche da Drive; quelli che avevi cambiato
 restano tuoi.
 
+## Agente Muse
+
+In **Impostazioni › Agente Muse** trovi il pulsante **✨ Attiva agente Muse**. Serve una volta sola:
+
+1. Tocca **✨ Attiva agente Muse**: l'app copia un messaggio e apre Muse.
+2. In Muse incolla il messaggio e invialo.
+3. Se Muse te lo chiede, collega Google Drive con **lo stesso account** che usi in Rugby Coach.
+
+Fatto questo, puoi chiedere le sedute con una frase normale, per esempio: “Fammi la seduta U12 di martedì su
+difesa e salita, 90 minuti, usando gli esercizi del market”. Muse sceglie gli esercizi del market, ti dice chi
+li ha creati e ti mostra la proposta: la scheda viene salvata solo dopo il tuo ok.
+
+Se il telefono non permette di copiare il messaggio, l'app te lo mostra in un riquadro: copialo da lì, tocca
+**Apri Muse**, incollalo e invialo.
+
 ## Collegare Google Drive
 
 1. Tocca **Collega Google Drive** (alla prima apertura o in **Impostazioni**).

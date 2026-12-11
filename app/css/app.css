@@ -325,6 +325,9 @@ textarea.notes { min-height: 130px; background: repeating-linear-gradient(#fff, 
 /* impostazioni */
 .settings { display: flex; flex-direction: column; gap: 14px; max-width: 1000px; }
 .card { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.agent-status:empty { display: none; }
+.agent-fallback { margin-top: 10px; }
+.agent-message { width: 100%; box-sizing: border-box; }
 .note { background: var(--info-bg); border-left: 6px solid #0d3c78; padding: 8px 12px; border-radius: 6px; }
 .status-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
 .status-list dt { font-weight: 800; }

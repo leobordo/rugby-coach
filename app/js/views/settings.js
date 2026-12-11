@@ -8,8 +8,9 @@ import { recordTitle, STORE_OF_KIND, todayISO, SESSION_MODULES, DEFAULT_MODULES,
 import { pageHeader, myCategories } from './common.js';
 import { groupsCard } from './groups.js';
 import { marketAdminButton } from './market.js';
+import { MUSE_URL, MUSE_ACTIVATION_MESSAGE, copyText } from '../agent.js';
 
-export const APP_VERSION = '1.10.2';
+export const APP_VERSION = '1.11.0';
 
 const folderUrl = (f) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(f.folderId);
 
@@ -46,8 +47,9 @@ export async function settingsView(root, params, query) {
     clear(body);
     const cats = categoriesCard();
     const sections = sectionsCard(render);
+    const agent = agentCard();
     const help = helpCard();
-    body.append(cats, sections, help);
+    body.append(cats, sections, agent, help);
     const [drive, adv] = await Promise.all([driveCard(render), advancedSection(render)]);
     if (!sections.isConnected) return; // pagina già ridisegnata
     const groups = groupsCard(render);
@@ -140,6 +142,47 @@ function sectionsCard(rerender) {
   if (prefs.defaultModules) sec.append(h('button.btn', { type: 'button', on: { click: async () => { const { defaultModules, ...rest } = prefs; await repo.setSetting('prefs', rest); toast('I nuovi allenamenti partono con il solo Programma.', 'ok'); rerender(); } } }, 'Torna al solo Programma'));
   sec.append(h('p.hint', 'Gli allenamenti già fatti non cambiano. In un allenamento puoi sempre aggiungere o togliere sezioni.'));
   return sec;
+}
+
+// Attivazione una tantum: copia il messaggio per Muse e apre Muse nello stesso tocco.
+// L'allenatore incolla e invia una sola volta; dopo chiede le sedute con frasi normali.
+function agentCard() {
+  const status = h('p.hint.agent-status', { role: 'status', 'aria-live': 'polite' });
+  const fallback = h('div.agent-fallback', { hidden: true },
+    h('p.hint', 'Copia tutto il testo qui sotto, poi apri Muse, incollalo e invialo.'),
+    h('textarea.input.agent-message', {
+      rows: 8, readonly: true, value: MUSE_ACTIVATION_MESSAGE,
+      'aria-label': 'Messaggio di attivazione per Muse',
+      on: { focus: (e) => e.target.select() },
+    }));
+  const openLink = h('a.btn.big', { href: MUSE_URL, target: '_blank', rel: 'noopener' }, 'Apri Muse');
+  const btn = h('button.btn.primary.big', { type: 'button', on: { click: async () => {
+    // Copia e apertura partono entrambe dentro il tocco: così il telefono non blocca la nuova pagina.
+    const copying = copyText(MUSE_ACTIVATION_MESSAGE);
+    const opened = window.open(MUSE_URL, '_blank');
+    if (opened) opened.opener = null;
+    const copied = await copying;
+    fallback.hidden = copied;
+    if (copied) {
+      status.textContent = opened
+        ? 'Messaggio copiato. In Muse incollalo e invialo: basta questa volta. Se te lo chiede, collega Google Drive con lo stesso account usato qui.'
+        : 'Messaggio copiato. Tocca “Apri Muse”, incollalo e invialo: basta questa volta.';
+      toast('Messaggio copiato: incollalo in Muse.', 'ok', 6000);
+    } else {
+      status.textContent = opened
+        ? 'Non sono riuscito a copiare il messaggio. Torna qui, copialo dal riquadro qui sotto e incollalo in Muse.'
+        : 'Non sono riuscito a copiare il messaggio. Copialo dal riquadro qui sotto, poi tocca “Apri Muse” e incollalo.';
+      toast('Copia il messaggio qui sotto.', 'info', 6000);
+      const area = fallback.querySelector('textarea');
+      if (area) { area.focus(); area.select(); }
+    }
+  } } }, '✨ Attiva agente Muse');
+  return h('section.card#agente-Muse', h('h2', 'Agente Muse'),
+    h('p', 'Prepara Muse una volta sola: potrà comporre le sedute con gli esercizi del market, citando gli autori, e salvarti la scheda solo dopo il tuo ok.'),
+    h('p.hint', 'Tocca il pulsante, incolla in Muse il messaggio copiato e invialo. Poi potrai chiedere con una frase normale, per esempio: “Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, usando gli esercizi del market”.'),
+    h('div.btn-row', btn, openLink),
+    status,
+    fallback);
 }
 
 function helpCard() {

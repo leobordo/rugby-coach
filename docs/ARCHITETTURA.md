@@ -13,6 +13,7 @@ app/
     main.js                  avvio, router (#/...), barra in alto/in basso, invito "salva su Drive", service worker
     model.js                 modello dati, testi fissi, campi calcolati, migrazioni, backup, merge raccolte
     market.js                client del market degli esercizi (fetch iniettato, timeout, pulizia dei dati in arrivo)
+    agent.js                 messaggio di attivazione una tantum dell'agente Muse + copia negli appunti
     db.js, repo.js           IndexedDB, CRUD, tombstone di libreria/rosa
     docx-build.js            documenti Word fedeli agli originali (+ libreria esercizi)
     artifacts.js             file per Drive / condivisione (.docx + .json)
@@ -89,6 +90,14 @@ app/
   miniatura piccola `boardListThumb` (160 px, poi 140/120, WebP/JPEG sotto i 16 000 caratteri del server), poi `marketPublished: { id, at }`
   sull'esercizio ("Pubblica di nuovo come nuovo" solo esplicito). "Elimina dal market" solo se `me` dice `isAdmin`
   (chiesto solo con un accesso già valido, nessuna finestra).
+- **Agente Muse** (v1.11.0, `agent.js` + card in `views/settings.js`): Impostazioni mostra "Agente Muse" con
+  il pulsante grande "✨ Attiva agente Muse". Nel tocco apre `https://muse.ai` in una nuova pagina e copia
+  negli appunti `MUSE_ACTIVATION_MESSAGE`; se la copia fallisce mostra lo stesso testo in un'area selezionabile
+  e lascia un link "Apri Muse". Il messaggio chiede al Muse dell'allenatore di salvare la procedura come skill
+  personale, collegare Drive con lo stesso account dell'app, comporre sedute dal market citando gli autori,
+  mostrare la proposta prima di scrivere e salvare solo dopo ok esplicito con backup, controllo versione,
+  unione e verifica. L'app non invia dati a Muse e non cambia modello, sync, Drive, gruppi o server del market:
+  è solo un'attivazione guidata una tantum, dopo la quale l'allenatore chiede le sedute in linguaggio naturale.
 - **Niente esempi precaricati** (v1.10.0): `seed.js` è diventato un dato di prova dei test (`tests/sample-data.mjs`).
   `repo.removeUntouchedExamples` (una volta, `meta.examplesRemoved`) toglie dal dispositivo gli elementi con
   `example === true` (mai modificati: toccarli mette `example = false`) e registra una tombstone alla data fissa degli

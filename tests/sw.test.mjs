@@ -31,9 +31,9 @@ test('manifest PWA valido con icone esistenti', () => {
   assert.ok(m.icons.some((i) => i.purpose === 'maskable'));
 });
 
-test('nessuna risorsa da CDN nel codice dell\'app (eccetto gli script Google caricati su richiesta)', () => {
+test('nessuna risorsa da CDN nel codice dell\'app (eccetto script Google e collegamenti Muse/Rugby Coach)', () => {
   const files = walk(path.join(APP, 'js')).concat([path.join(APP, 'index.html'), path.join(APP, 'css', 'app.css')]);
-  const allowed = /^http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/(accounts\.google\.com\/gsi\/client|apis\.google\.com\/js\/api\.js|www\.googleapis\.com\/(upload\/)?drive\/v3|www\.googleapis\.com\/auth\/drive\.file|drive\.google\.com\/drive\/folders\/|www\.w3\.org\/2000\/svg)/;
+  const allowed = /^http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/(accounts\.google\.com\/gsi\/client|apis\.google\.com\/js\/api\.js|www\.googleapis\.com\/(upload\/)?drive\/v3|www\.googleapis\.com\/auth\/drive\.file|drive\.google\.com\/drive\/folders\/|www\.w3\.org\/2000\/svg|muse\.ai$|github\.com\/leobordo\/rugby-coach$|leobordo\.github\.io\/rugby-coach\/$)/;
   for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
     for (const m of src.matchAll(/https?:\/\/[^\s'"`)<>]+/g)) {

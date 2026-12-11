@@ -16,9 +16,15 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Coach groups**: create a group (e.g. "U12 squad"), invite other coaches with a link, and share drills, plans, sessions, matches and the squad list. Invites can be closed, members removed, and changes from other coaches show up with their name. When a teammate adds a drill or a plan, the others get a short notice in the app.
 - **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
 - **Share** any sheet or the drill library as a Word document through the phone's share sheet (WhatsApp, email, Drive…), even without Drive connected.
+- **Muse agent setup**: **Settings › Agente Muse** copies a one-time activation message and opens Muse. After pasting and sending it once, the coach can ask in plain language for a session composed from market drills, with authors credited and saving only after approval.
 - **Designed for phones and for non-technical coaches**: big buttons, plain language, advanced options tucked away. It also adapts to tablets and desktops, where pages sit in a single centred column aligned with the top bar.
 
 ## What's new
+
+**1.11.0** — Muse agent setup
+- New **Impostazioni › Agente Muse** card with a big **"✨ Attiva agente Muse"** button. One tap copies the activation message and opens Muse; the coach pastes and sends it once, then can ask for sessions in plain language, for example "Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, usando gli esercizi del market".
+- The activation message tells the coach's Muse to save the procedure as a personal skill, connect Google Drive with the same account used in Rugby Coach, compose sessions from market drills by keywords, category, duration, objectives and progression, credit every author, show the proposal before writing, and save to Drive only after explicit approval with backup, version checks, merging and post-write verification.
+- If copying is not available, the card shows the message in a selectable text box with simple instructions and a separate **Apri Muse** link. No sync, Drive, group or market-server behaviour changes.
 
 **1.10.0** — drill market
 - New **🌍 Market** tab in the library: drills published by other coaches as cards (drawing, name, age groups, duration, author, date), with search, age-group filter and "show more". Opening a drill shows every field, the read-only drawing and "▶ Guarda" (watch) for multi-phase plays.
