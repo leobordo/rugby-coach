@@ -142,3 +142,23 @@ test('market: copia non modificata vs variante (impronta del contenuto)', async 
   const bad = await client.publish({ token: tok, exercise: { name: 'Z' }, basedOn: 'non-valido' });
   assert.equal((await client.get(bad.id)).basedOn, null);
 });
+
+test('market: mi piace (cuore), conteggio ripulito, ordine predefinito per mi piace', async () => {
+  const { fm, client } = setup();
+  const { id: a } = await client.publish({ token: 'mkt-anna@example.com-1', exercise: publishPayload(newExercise({ name: 'Primo' })) });
+  const { id: b } = await client.publish({ token: 'mkt-anna@example.com-2', exercise: publishPayload(newExercise({ name: 'Secondo' })) });
+  assert.deepEqual((await client.list()).items.map((x) => [x.name, x.likes]), [['Secondo', 0], ['Primo', 0]]);
+  assert.deepEqual(await client.like({ token: 'mkt-bruno@example.com-1', id: a, like: true }), { liked: true, likes: 1 });
+  assert.deepEqual((await client.list()).items.map((x) => x.name), ['Primo', 'Secondo'], 'più mi piace prima');
+  assert.deepEqual((await client.list({ sort: 'new' })).items.map((x) => x.name), ['Secondo', 'Primo']);
+  assert.equal((await client.get(a)).likes, 1);
+  assert.deepEqual(await client.myLikes({ token: 'mkt-bruno@example.com-2' }), [a]);
+  assert.deepEqual(await client.like({ token: 'mkt-bruno@example.com-3', id: a, like: false }), { liked: false, likes: 0 });
+  await assert.rejects(client.like({ token: 'mkt-bruno@example.com-4', id: 'x', like: true }), (e) => e.code === 'id-non-valido');
+  await assert.rejects(client.like({ token: 'mkt-scaduto', id: b, like: true }), (e) => e.code === 'accesso-scaduto');
+  assert.equal(fm.likes.length, 0);
+  assert.equal(cleanEntry({ id: 'mx-1', name: 'X', likes: '-5' }).likes, 0);
+  assert.equal(cleanEntry({ id: 'mx-1', name: 'X', likes: 'tanti' }).likes, 0);
+  assert.equal(cleanEntry({ id: 'mx-1', name: 'X', likes: 7.9 }).likes, 7);
+  assert.match(marketErrorMessage('troppi-mi-piace'), /mi piace/);
+});

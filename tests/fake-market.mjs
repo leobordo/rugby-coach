@@ -15,6 +15,8 @@ export function createFakeMarket({ names = new Map(), now = () => Date.now() } =
   const catalog = [];
   const items = new Map();
   const log = [];
+  let likes = [];          // [{ id, email, at }] come market/Code.gs (mipiace.json)
+  const unlikeLog = [];    // "mi piace" tolti (limite giornaliero)
   const calls = [];
   const tokensSeen = [];
   let seq = 0;
@@ -39,10 +41,10 @@ export function createFakeMarket({ names = new Map(), now = () => Date.now() } =
       if (p.action === 'get') {
         if (!p.id || !/^mx-[a-z0-9-]+$/.test(p.id)) return { ok: false, error: 'id-non-valido' };
         const it = items.get(p.id);
-        return it ? { ok: true, v: 1, item: JSON.parse(JSON.stringify(it)) } : { ok: false, error: 'non-trovato' };
+        return it ? { ok: true, v: 1, item: JSON.parse(JSON.stringify(it)), likes: M.marketLikeCounts(likes)[p.id] || 0 } : { ok: false, error: 'non-trovato' };
       }
       if (p.action === 'list' || !p.action) {
-        const r = M.marketQuery(JSON.parse(JSON.stringify(catalog)), p);
+        const r = M.marketQuery(JSON.parse(JSON.stringify(catalog)), p, M.marketLikeCounts(likes));
         return { ok: true, v: 1, total: r.total, offset: r.offset, items: r.items };
       }
       return { ok: false, error: 'azione-sconosciuta' };
@@ -69,12 +71,21 @@ export function createFakeMarket({ names = new Map(), now = () => Date.now() } =
       log.push({ id, email: w.email, name: w.name, at, title: v.exercise.name });
       return { ok: true, id };
     }
+    if (b.action === 'like') {
+      const t = now();
+      const r = M.marketApplyLike(likes, catalog, [...likes, ...unlikeLog], w.email, b.id, b.like, t);
+      if (!r.ok) return { ok: false, error: r.error };
+      if (r.changed) { likes = r.likesList; if (!b.like) unlikeLog.push({ email: w.email, at: new Date(t).toISOString() }); }
+      return { ok: true, liked: r.liked, likes: r.likes };
+    }
+    if (b.action === 'myLikes') return { ok: true, ids: likes.filter((r) => r.email === w.email).map((r) => r.id) };
     if (b.action === 'delete') {
       if (!isAdmin) return { ok: false, error: 'non-autorizzato' };
       if (!b.id || !/^mx-[a-z0-9-]+$/.test(b.id)) return { ok: false, error: 'id-non-valido' };
       const before = catalog.length;
       for (let i = catalog.length - 1; i >= 0; i--) if (catalog[i].id === b.id) catalog.splice(i, 1);
       items.delete(b.id);
+      likes = likes.filter((r) => r.id !== b.id);
       return { ok: true, removed: before - catalog.length };
     }
     return { ok: false, error: 'azione-sconosciuta' };
@@ -86,5 +97,5 @@ export function createFakeMarket({ names = new Map(), now = () => Date.now() } =
     return new Response(JSON.stringify(res), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
 
-  return { catalog, items, log, calls, tokensSeen, handle, fetch: fetchFn, core: M };
+  return { catalog, items, log, get likes() { return likes; }, calls, tokensSeen, handle, fetch: fetchFn, core: M };
 }

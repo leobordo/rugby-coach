@@ -90,6 +90,14 @@ app/
   miniatura piccola `boardListThumb` (160 px, poi 140/120, WebP/JPEG sotto i 16 000 caratteri del server), poi `marketPublished: { id, at }`
   sull'esercizio ("Pubblica di nuovo come nuovo" solo esplicito). "Elimina dal market" solo se `me` dice `isAdmin`
   (chiesto solo con un accesso già valido, nessuna finestra).
+- **Mi piace nel market** (v1.12.0): `mipiace.json` privato accanto al catalogo, `[{ id, email, at }]`, uno per
+  allenatore ed esercizio. Logica pura in `core.gs` (`marketApplyLike` idempotente con limite giornaliero,
+  `marketLikeCounts`); `marketQuery` aggiunge `likes` a ogni voce senza toccare il catalogo salvato e ordina per
+  `sort=top` (predefinito: più mi piace, poi più recenti) o `sort=new`. POST `like` sotto lock e `myLikes`; `get`
+  restituisce anche `likes`; "Elimina dal market" toglie anche i suoi mi piace. App: cuore `likeButton` su card e
+  dettaglio, accesso del market chiesto nel tocco, aggiornamento ottimistico annullato in caso di errore; i propri
+  mi piace sono ricordati nell'impostazione locale `marketLiked` e riallineati con `myLikes` solo se l'accesso al
+  market è già valido nella sessione.
 - **Agente Muse** (v1.11.0, `agent.js` + card in `views/settings.js`): Impostazioni mostra "Agente Muse" con
   il pulsante grande "✨ Attiva agente Muse". Nel tocco apre `https://muse.ai` in una nuova pagina e copia
   negli appunti `MUSE_ACTIVATION_MESSAGE`; se la copia fallisce mostra lo stesso testo in un'area selezionabile

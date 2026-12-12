@@ -4,6 +4,7 @@ Web app che fa da catalogo condiviso degli esercizi tra allenatori. Gira come Go
 
 - `catalogo.json`: elenco pubblico (metadati e miniature piccole);
 - `registro.json`: chi ha pubblicato cosa e quando (privato, l'email non viene mai esposta);
+- `mipiace.json`: chi ha messo "mi piace" a cosa (privato; fuori si vedono solo i numeri);
 - `esercizi/<id>.json`: esercizio completo.
 
 ## File
@@ -16,11 +17,13 @@ Web app che fa da catalogo condiviso degli esercizi tra allenatori. Gira come Go
 
 | Richiesta | Risposta |
 |---|---|
-| `GET ?action=list&q=&cat=&offset=&limit=` | `{ ok, total, offset, items }` (più recenti prima, al massimo 48 per pagina) |
-| `GET ?action=get&id=` | `{ ok, item }` con l'esercizio completo |
+| `GET ?action=list&q=&cat=&offset=&limit=&sort=` | `{ ok, total, offset, items }` con `likes` per voce; `sort=top` (predefinito) più "mi piace" prima, `sort=new` più recenti prima; al massimo 48 per pagina |
+| `GET ?action=get&id=` | `{ ok, item, likes }` con l'esercizio completo |
 | `POST {"action":"publish","token","exercise","listThumb"}` | `{ ok, id }` |
 | `POST {"action":"delete","token","id"}` | `{ ok }`, solo amministratore |
 | `POST {"action":"me","token"}` | `{ ok, name, isAdmin }` |
+| `POST {"action":"like","token","id","like":true\|false}` | `{ ok, liked, likes }` (uno per allenatore, idempotente; 300 al giorno) |
+| `POST {"action":"myLikes","token"}` | `{ ok, ids }` esercizi a cui l'allenatore ha messo "mi piace" |
 
 Le POST usano `Content-Type: text/plain` per evitare il preflight CORS. `token` è il token di accesso Google dell'app: lo script controlla con `tokeninfo` che sia stato emesso per il Client ID di Rugby Coach e ricava nome ed email da Drive (`about.get`), quindi nessuno può pubblicare a nome di un altro. Limiti: 30 pubblicazioni al giorno per allenatore, dimensioni massime per testi, disegno e miniature; la GIF animata non viene salvata.
 

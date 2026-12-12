@@ -71,6 +71,9 @@ per nome, parola chiave o autore e scegliere la categoria; per guardarli non ser
 - **Usare un esercizio**: aprilo e tocca **+ Aggiungi alla mia libreria**. Diventa un esercizio tuo (lo puoi
   modificare) con la scritta **Dal market · di <nome>**; se lo hai già aggiunto vedi **Già nella tua libreria · Apri**.
   Se ha più fasi, **▶ Guarda** mostra l'azione animata.
+- **Mi piace**: tocca il **♡** su un esercizio che ti è piaciuto (la prima volta si apre un attimo la finestra di
+  Google); tocca di nuovo per toglierlo. Gli esercizi con più mi piace compaiono per primi; con **Ordina › Più
+  recenti** vedi prima gli ultimi pubblicati. Gli altri vedono solo il numero, mai chi ha messo il mi piace.
 - **Pubblicare un tuo esercizio**: nella libreria apri **⋯ › 🌍 Pubblica nel market**, controlla l'anteprima e tocca
   **Pubblica** (se serve, si apre un attimo la finestra di Google). Lo vedranno **tutti gli allenatori con il tuo
   nome** (non la tua email). Non inserire nomi di bambini e pubblica solo esercizi tuoi o che puoi condividere.

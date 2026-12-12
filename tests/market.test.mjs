@@ -93,3 +93,40 @@ test('amministratore e limite giornaliero', () => {
   assert.equal(M.marketRecentCount(log, 'a@x', now), 1);
   assert.match(M.marketNewId(now, 0.5), /^mx-[a-z0-9]+-[a-z0-9]+$/);
 });
+
+test('mi piace: uno per allenatore, idempotente, si toglie; ordine "più apprezzati" e "più recenti"', () => {
+  const ex = (name) => M.marketValidateExercise({ name, categories: ['U8'] }).exercise;
+  const catalog = [
+    M.marketCatalogEntry('mx-1', ex('Vecchio'), 'Anna', '2026-11-01T10:00:00.000Z', null),
+    M.marketCatalogEntry('mx-2', ex('Nuovo'), 'Marco', '2026-11-03T10:00:00.000Z', null),
+    M.marketCatalogEntry('mx-3', ex('Medio'), 'Anna', '2026-11-02T10:00:00.000Z', null),
+  ];
+  const now = Date.parse('2026-12-01T10:00:00.000Z');
+  let likes = [];
+  const like = (email, id, v) => { const r = M.marketApplyLike(likes, catalog, likes, email, id, v, now); if (r.ok) likes = r.likesList; return r; };
+  assert.equal(like('a@x.it', 'mx-1', true).likes, 1);
+  assert.equal(like('a@x.it', 'mx-1', true).changed, false, 'rimetterlo non conta due volte');
+  assert.equal(like('b@x.it', 'mx-1', true).likes, 2);
+  assert.equal(like('b@x.it', 'mx-3', true).likes, 1);
+  assert.equal(like('c@x.it', 'mx-3', false).changed, false, 'togliere un mi piace mai messo non cambia nulla');
+  assert.equal(like('a@x.it', 'mx-nope', true).error, 'non-trovato');
+  assert.equal(like('a@x.it', '../x', true).error, 'id-non-valido');
+  assert.equal(like('a@x.it', 'mx-1', 'si').error, 'richiesta-non-valida');
+  const counts = M.marketLikeCounts(likes);
+  assert.deepEqual({ ...counts }, { 'mx-1': 2, 'mx-3': 1 });
+  const top = M.marketQuery(catalog, {}, counts).items;
+  assert.deepEqual(top.map((e) => e.id), ['mx-1', 'mx-3', 'mx-2'], 'predefinito: più mi piace prima');
+  assert.deepEqual(top.map((e) => e.likes), [2, 1, 0]);
+  assert.deepEqual(M.marketQuery(catalog, { sort: 'new' }, counts).items.map((e) => e.id), ['mx-2', 'mx-3', 'mx-1']);
+  assert.equal(catalog[0].likes, undefined, 'il catalogo salvato non cambia');
+  assert.equal(like('b@x.it', 'mx-1', false).likes, 1);
+  assert.equal(JSON.stringify(M.marketQuery(catalog, {}, M.marketLikeCounts(likes))).includes('@'), false, 'nessuna email nell\'elenco');
+});
+
+test('mi piace: limite giornaliero', () => {
+  const catalog = [M.marketCatalogEntry('mx-1', M.marketValidateExercise({ name: 'X' }).exercise, 'Anna', '2026-11-01T10:00:00.000Z', null)];
+  const now = Date.parse('2026-12-01T10:00:00.000Z');
+  const log = Array.from({ length: M.MARKET_LIMITS.likesPerDay }, () => ({ email: 'a@x.it', at: new Date(now - 1000).toISOString() }));
+  assert.equal(M.marketApplyLike([], catalog, log, 'a@x.it', 'mx-1', true, now).error, 'troppi-mi-piace');
+  assert.equal(M.marketApplyLike([], catalog, log, 'b@x.it', 'mx-1', true, now).ok, true);
+});
