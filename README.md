@@ -26,6 +26,7 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - Every session follows a fixed **progression**: at least one handling/passing drill (unless that is the theme), two or three drills on the theme from simple to hard (each with what changes from the previous one), and a final game-like drill or a match.
 - Each proposed drill is easy to recognise: name and author, one line with format, space and equipment, and a direct link that opens it in the app with the drawing and animation.
 - The message asks Muse to save the procedure as a skill once and for all. On Android, **Apri Muse** opens the Muse app directly (the website if the app is not installed).
+- On narrow phones with wider fonts, the session date ("Allenamento del") wraps below its label instead of making the page scroll sideways.
 - Tests: the browser tests run in CI on every push and pull request, and the squad-list test no longer types into a page that is about to be redrawn.
 
 **1.11.0** — Muse agent setup

@@ -104,9 +104,9 @@ textarea.bold { font-weight: 700; }
 .field-label.u-i { font-style: italic; text-decoration: underline; color: var(--ink); }
 .hint { color: var(--muted); font-size: .92rem; margin: 4px 0; }
 .inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.inline-field { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; }
+.inline-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 800; max-width: 100%; }
 .inline-field.big > span { font-style: italic; font-size: 1.1rem; letter-spacing: .02em; }
-.inline-field .input { width: auto; }
+.inline-field .input { width: auto; min-width: 0; max-width: 100%; }
 .inline-field.grow { flex: 1; }
 .inline-field.grow .input { flex: 1; width: 100%; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
