@@ -147,6 +147,7 @@ try {
     assert.deepEqual(await moduleOrder(), ['program'], 'solo il Programma');
     await shot('05b-seduta-nuova-vuota');
     await page.getByLabel('Data allenamento').fill('2026-11-24');
+    await page.locator('.sheet-head details.optional').evaluate((d) => { d.open = true; }); // v1.12.1: categorie e luogo sono richiudibili
     await page.locator('.cats').getByRole('button', { name: 'U8', exact: true }).click();
     for (let i = 0; i < 5; i++) await page.getByRole('button', { name: '+ Aggiungi esercizio' }).click();
     assert.equal(await page.locator('.t-plan .tr:not(.th)').count(), 5);

@@ -263,6 +263,7 @@ try {
   console.log('• B ha aperta la scheda di Anna, Anna la modifica: avviso con il nome, nulla si perde');
   await B.goto(BASE + '#/seduta/' + aSession + '/foglio'); await ready(B);
   await A.goto(BASE + '#/seduta/' + aSession + '/foglio'); await ready(A);
+  await A.locator('.sheet-head details.optional').evaluate((d) => { d.open = true; }); // v1.12.1: categorie e luogo sono richiudibili
   await A.getByLabel('Luogo (facoltativo)').fill('Campo di Anna'); await settle(A, 700);
   await A.goto(BASE + '#/'); await ready(A);
   await B.locator('.remote-banner', { hasText: 'Anna ha aggiornato questa scheda' }).waitFor({ timeout: 30000 });

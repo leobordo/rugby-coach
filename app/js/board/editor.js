@@ -184,12 +184,13 @@ export function openBoardEditor(drawing, { title = 'Tactic Board' } = {}) {
       const st = svg.parentElement;
       const r = st ? st.getBoundingClientRect() : { width: 1, height: 0 };
       if (!r.width || !r.height) return f;
+      // il verso in cui il campo viene più grande nello spazio disponibile (su telefono in verticale: campo verticale)
       const e = B.fieldExtent(f);
-      const long = e.x1 - e.x0 >= e.y1 - e.y0;
-      const stagePortrait = r.height > r.width * 1.15;
-      const stageLandscape = r.width > r.height * 1.15;
-      if (stagePortrait) return { ...f, orientation: long ? 'vertical' : 'horizontal' };
-      if (stageLandscape) return { ...f, orientation: long ? 'horizontal' : 'vertical' };
+      const dx = e.x1 - e.x0, dy = e.y1 - e.y0;
+      const asIs = Math.min(r.width / dx, r.height / dy); // 'horizontal': nessuna trasposizione
+      const turned = Math.min(r.width / dy, r.height / dx); // 'vertical': assi scambiati
+      if (turned > asIs * 1.05) return { ...f, orientation: 'vertical' };
+      if (asIs > turned * 1.05) return { ...f, orientation: 'horizontal' };
       return f;
     }
     const viewBoard = () => ({ ...B.boardAtPhase(board, phase), field: viewField() });
@@ -228,7 +229,7 @@ export function openBoardEditor(drawing, { title = 'Tactic Board' } = {}) {
         return;
       }
       const go = (k) => { phase = k; selectedId = null; draw(); };
-      phaseBar.append(
+      phaseBar.append(...[
         btn('‹', 'Fase precedente', () => go(phase - 1), { cls: '.ph-nav', disabled: phase === 0 }),
         h('span.ph-label', { 'aria-live': 'polite' }, `Fase ${phase + 1} di ${n}`),
         btn('›', 'Fase successiva', () => go(phase + 1), { cls: '.ph-nav', disabled: phase >= n - 1 }),
@@ -240,7 +241,7 @@ export function openBoardEditor(drawing, { title = 'Tactic Board' } = {}) {
         }, { disabled: n >= B.MAX_PHASES }),
         phase > 0 ? btn('🗑 Fase', 'Togli questa fase', () => { B.removePhase(board, phase); phase--; selectedId = null; commit(); draw(); }, { cls: '.danger' }) : null,
         n > 1 ? btn('▶ Guarda', 'Guarda l\'azione animata', play, { cls: '.primary' }) : h('span.ph-hint', 'Per animare l\'azione: “+ Fase”, poi sposta le pedine.'),
-      );
+      ].filter(Boolean)); // append(null) scriverebbe "null"
     }
     const MOVE_MS = 900, HOLD_MS = 450;
     function play() {
@@ -288,12 +289,12 @@ export function openBoardEditor(drawing, { title = 'Tactic Board' } = {}) {
         return;
       }
       if (!sel) {
-        ctxBar.append(h('span.ctx-hint', tool === 'select' ? 'Tocca o clicca un elemento per selezionarlo e trascinarlo.' : TOOLS.find((t) => t.id === tool).label + ': tocca o clicca sul campo, oppure trascina.'),
+        ctxBar.append(...[h('span.ctx-hint', tool === 'select' ? 'Tocca o clicca un elemento per selezionarlo e trascinarlo.' : TOOLS.find((t) => t.id === tool).label + ': tocca o clicca sul campo, oppure trascina.'),
           h('button.btn.small', { type: 'button', on: { click: exportPng } }, 'Scarica immagine'),
           B.phaseCount(board) > 1 ? h('button.btn.small', { type: 'button', on: { click: exportGif } }, 'Scarica animazione') : null,
           h('button.btn.small', { type: 'button', on: { click: exportJson } }, 'Salva disegno su file'),
           h('button.btn.small', { type: 'button', on: { click: importJson } }, 'Apri disegno da file'),
-          h('button.btn.small.danger', { type: 'button', on: { click: clearAll } }, 'Cancella tutto'));
+          h('button.btn.small.danger', { type: 'button', on: { click: clearAll } }, 'Cancella tutto')].filter(Boolean));
         return;
       }
       const act = (label, fn, cls = '') => h('button.btn.small' + cls, { type: 'button', on: { click: fn } }, label);

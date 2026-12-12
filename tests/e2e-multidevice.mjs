@@ -214,6 +214,7 @@ try {
   const sid = /seduta\/([^/]+)\//.exec(d1.url())[1];
   const sessionUrl = d1.url();
   await d1.getByLabel('Data allenamento').fill('2026-11-24');
+  await d1.locator('.sheet-head details.optional').evaluate((d) => { d.open = true; }); // v1.12.1: categorie e luogo sono richiudibili
   await d1.locator('.cats .choice-btn', { hasText: /^U8$/ }).click();
   for (let i = 0; i < 4; i++) await d1.getByRole('button', { name: '+ Aggiungi esercizio' }).click(); // la seduta parte vuota
   await d1.getByLabel('Nome esercizio 1').fill('Fulmine');

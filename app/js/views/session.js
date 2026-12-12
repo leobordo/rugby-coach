@@ -35,6 +35,7 @@ export async function sessionView(root, { id, tab = 'foglio' }) {
   const body = h('div.sheet.session-sheet');
   root.append(head, scopeBar(s, saver) || '', body, finishButton(saver, { label: '✓ Fine allenamento', back: backFromEdit(s) }));
 
+  let detailsOpen = null; // aperto/chiuso dall'allenatore: resta così quando la pagina si ridisegna
   const rerender = () => {
     const y = window.scrollY;
     clear(body);
@@ -47,9 +48,13 @@ export async function sessionView(root, { id, tab = 'foglio' }) {
     // intestazione comune (data, categorie, luogo)
     body.append(h('section.sheet-head',
       h('label.inline-field.big', h('span', 'ALLENAMENTO DEL'), textInput(s, 'date', () => { changed(); }, { type: 'date', label: 'Data allenamento' })),
-      h('div.head-extra',
-        h('div.field', h('span.field-label', 'Categorie (facoltativo)'), categoryPicker(s, 'categories', changed, { categories: visibleCategories(myCategories(), s.categories) })),
-        h('label.field', h('span.field-label', 'Luogo (facoltativo)'), textInput(s, 'location', changed, { placeholder: 'Campo…' }))),
+      // categorie e luogo richiudibili: su telefono il Programma arriva subito, senza scorrere
+      h('details.optional', { open: detailsOpen ?? ((s.categories || []).length > 0 || !!s.location),
+        on: { toggle: (e) => { detailsOpen = e.currentTarget.open; } } },
+        h('summary', 'Categorie e luogo (facoltativi)'),
+        h('div.head-extra',
+          h('div.field', h('span.field-label', 'Categorie (facoltativo)'), categoryPicker(s, 'categories', changed, { categories: visibleCategories(myCategories(), s.categories) })),
+          h('label.field', h('span.field-label', 'Luogo (facoltativo)'), textInput(s, 'location', changed, { placeholder: 'Campo…' })))),
       plan ? h('p.hint', 'Creato dal piano ', h('a', { href: `#/piano/${plan.id}` }, `${plan.title} — allenamento ${ordinalRoman((s.termPlanRef.sessionIndex || 0) + 1)}`)) : null,
     ));
     if (s.modules.length > 1) {
