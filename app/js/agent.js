@@ -3,20 +3,45 @@
 // Da quel momento il suo Muse conosce la procedura e le richieste possono essere frasi normali.
 
 export const MUSE_URL = 'https://muse.ai';
+export const MUSE_ANDROID_PACKAGE = 'com.facebook.aura';
+export const MARKET_ITEM_URL = 'https://leobordo.github.io/rugby-coach/#/market/';
 
-export const MUSE_ACTIVATION_MESSAGE = `Impara la procedura Rugby Coach Agent e salvala come skill personale, così in futuro potrò chiederti le sedute in linguaggio naturale senza ripetere queste istruzioni.
+// Indirizzo da aprire: su Android l'app Muse direttamente (se non è installata, il sito);
+// altrove il sito, che sul telefono apre l'app quando è installata.
+export function museOpenUrl(userAgent = (globalThis.navigator && globalThis.navigator.userAgent) || '') {
+  if (/Android/i.test(userAgent)) {
+    return `intent://muse.ai/#Intent;scheme=https;package=${MUSE_ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(MUSE_URL)};end`;
+  }
+  return MUSE_URL;
+}
+
+export const MUSE_ACTIVATION_MESSAGE = `Impara la procedura Rugby Coach Agent e salvala come skill personale, una volta per tutte: d'ora in poi, ogni volta che ti chiedo una seduta di rugby o di Rugby Coach, seguila senza che io debba ripetere queste istruzioni.
 
 App Rugby Coach: https://leobordo.github.io/rugby-coach/
 Codice e documentazione: https://github.com/leobordo/rugby-coach
 
 Prima di tutto, se Google Drive non è collegato al mio Muse, guidami a collegarlo con lo stesso account Google che uso in Rugby Coach. Non chiedermi mai password o codici in chat.
 
-Quando ti chiedo una seduta Rugby Coach:
-- leggi il market pubblico degli esercizi dell'app, senza bisogno del mio account per la sola lettura;
-- componi la seduta usando esercizi autorati dagli allenatori, scelti in base a parole chiave, categoria, durata, obiettivi, materiali, spazio e progressione didattica;
-- cita sempre l'autore di ogni esercizio scelto;
-- mostrami la proposta completa prima di scrivere qualsiasi cosa: ordine degli esercizi, autore, minuti, parole chiave e motivo della scelta;
-- salva su Google Drive solo dopo il mio ok esplicito.
+PRIMA DI COMPORRE
+- Mi servono categoria, tema, durata e numero di giocatori attesi alla seduta. Se manca il numero di giocatori (o un altro di questi dati), chiedimelo prima di proporre qualsiasi cosa.
+- Leggi il market pubblico degli esercizi dell'app, senza bisogno del mio account per la sola lettura (l'indirizzo è marketUrl in app/config.js; elenco con ?action=list&q=&cat=, esercizio completo con ?action=get&id=).
+- Scegli gli esercizi in base a parole chiave, categoria, durata, obiettivi, materiali, spazio e numero di giocatori: scarta quelli che non funzionano con i giocatori attesi, oppure indica come adattarli (per esempio due gruppi in parallelo).
+
+PROGRESSIONE OBBLIGATORIA
+La seduta segue sempre questo ordine:
+1. almeno un esercizio di manualità o passaggi (si può saltare solo se il tema della seduta è proprio manualità o passaggi);
+2. due o tre esercizi sul tema specifico, dal più semplice al più difficile (meno spazio, più giocatori, più opposizione, più decisioni);
+3. un esercizio finale globale vicino alla partita, oppure la partita direttamente.
+Per ogni esercizio dopo il primo scrivi in mezza riga cosa cambia rispetto a quello prima. La somma dei minuti deve corrispondere alla durata chiesta. Se nel market manca un passaggio della progressione, dimmelo e proponi un'alternativa invece di riempire con un esercizio qualsiasi.
+
+COME MOSTRARMI LA PROPOSTA
+Mostrami la proposta completa prima di scrivere qualsiasi cosa. Per ogni esercizio, in modo che lo riconosca subito:
+- nome e autore (cita sempre l'autore di ogni esercizio scelto);
+- una riga che lo fa riconoscere: formato e spazio (per esempio "3 contro 2 in 15×20 m") e il materiale;
+- minuti e il motivo della scelta in poche parole;
+- il link per aprirlo nell'app con disegno e animazione: ${MARKET_ITEM_URL}<id dell'esercizio>
+Niente descrizioni lunghe: i dettagli si vedono dal link.
+Salva su Google Drive solo dopo il mio ok esplicito.
 
 Per salvare in modo compatibile con Rugby Coach:
 - studia prima il modello dati e le regole di sincronizzazione esistenti nel repository, in particolare docs/ARCHITETTURA.md, app/js/model.js, app/js/market.js, app/js/groups.js e app/js/app-sync.js;
@@ -29,7 +54,7 @@ Per salvare in modo compatibile con Rugby Coach:
 
 I nomi dei giocatori, soprattutto se minori, devono restare nel mio Drive o nel gruppo degli allenatori: non condividerli fuori e non usarli se non servono alla richiesta.
 
-Quando hai salvato la procedura, confermamelo in breve e dimmi che posso chiederti le prossime sedute con una frase normale, per esempio: "Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, usando gli esercizi del market".`;
+Quando hai salvato la skill, confermamelo in breve e dimmi che posso chiederti le prossime sedute con una frase normale, per esempio: "Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, 14 giocatori, usando gli esercizi del market".`;
 
 // Copia negli appunti. Ritorna true solo se la copia è riuscita davvero.
 // navigator/document sono iniettabili per i test; in app sono quelli del browser.
