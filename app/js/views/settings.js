@@ -8,9 +8,9 @@ import { recordTitle, STORE_OF_KIND, todayISO, SESSION_MODULES, DEFAULT_MODULES,
 import { pageHeader, myCategories } from './common.js';
 import { groupsCard } from './groups.js';
 import { marketAdminButton } from './market.js';
-import { MUSE_URL, MUSE_ACTIVATION_MESSAGE, copyText } from '../agent.js';
+import { MUSE_ACTIVATION_MESSAGE, copyText, museOpenUrl } from '../agent.js';
 
-export const APP_VERSION = '1.11.0';
+export const APP_VERSION = '1.11.1';
 
 const folderUrl = (f) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(f.folderId);
 
@@ -155,11 +155,12 @@ function agentCard() {
       'aria-label': 'Messaggio di attivazione per Muse',
       on: { focus: (e) => e.target.select() },
     }));
-  const openLink = h('a.btn.big', { href: MUSE_URL, target: '_blank', rel: 'noopener' }, 'Apri Muse');
+  const museUrl = museOpenUrl();
+  const openLink = h('a.btn.big', { href: museUrl, target: '_blank', rel: 'noopener' }, 'Apri Muse');
   const btn = h('button.btn.primary.big', { type: 'button', on: { click: async () => {
     // Copia e apertura partono entrambe dentro il tocco: così il telefono non blocca la nuova pagina.
     const copying = copyText(MUSE_ACTIVATION_MESSAGE);
-    const opened = window.open(MUSE_URL, '_blank');
+    const opened = window.open(museUrl, '_blank');
     if (opened) opened.opener = null;
     const copied = await copying;
     fallback.hidden = copied;
@@ -179,7 +180,7 @@ function agentCard() {
   } } }, '✨ Attiva agente Muse');
   return h('section.card#agente-Muse', h('h2', 'Agente Muse'),
     h('p', 'Prepara Muse una volta sola: potrà comporre le sedute con gli esercizi del market, citando gli autori, e salvarti la scheda solo dopo il tuo ok.'),
-    h('p.hint', 'Tocca il pulsante, incolla in Muse il messaggio copiato e invialo. Poi potrai chiedere con una frase normale, per esempio: “Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, usando gli esercizi del market”.'),
+    h('p.hint', 'Tocca il pulsante, incolla in Muse il messaggio copiato e invialo. Poi potrai chiedere con una frase normale, per esempio: “Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, 14 giocatori, usando gli esercizi del market”.'),
     h('div.btn-row', btn, openLink),
     status,
     fallback);

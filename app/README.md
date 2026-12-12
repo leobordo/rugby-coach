@@ -93,8 +93,11 @@ In **Impostazioni › Agente Muse** trovi il pulsante **✨ Attiva agente Muse**
 3. Se Muse te lo chiede, collega Google Drive con **lo stesso account** che usi in Rugby Coach.
 
 Fatto questo, puoi chiedere le sedute con una frase normale, per esempio: “Fammi la seduta U12 di martedì su
-difesa e salita, 90 minuti, usando gli esercizi del market”. Muse sceglie gli esercizi del market, ti dice chi
-li ha creati e ti mostra la proposta: la scheda viene salvata solo dopo il tuo ok.
+difesa e salita, 90 minuti, 14 giocatori, usando gli esercizi del market”. Se non dici quanti giocatori aspetti,
+Muse te lo chiede prima. La seduta segue sempre una progressione: almeno un esercizio di manualità o passaggi, due
+o tre esercizi sul tema, un finale vicino alla partita (o la partita). Per ogni esercizio Muse ti dice chi l'ha
+creato, una riga per riconoscerlo (formato, spazio, materiale) e il link per aprirlo nell'app con il disegno: la
+scheda viene salvata solo dopo il tuo ok.
 
 Se il telefono non permette di copiare il messaggio, l'app te lo mostra in un riquadro: copialo da lì, tocca
 **Apri Muse**, incollalo e invialo.

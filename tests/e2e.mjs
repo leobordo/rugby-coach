@@ -108,8 +108,13 @@ try {
 
   await step('rosa per categoria', async () => {
     await page.getByRole('link', { name: 'Rosa' }).click();
+    await page.getByText('0 giocatori in U8').waitFor(); // senza categoria nell'indirizzo la Rosa apre U8
+    // L'indirizzo cambia subito, ma la pagina si ridisegna un attimo dopo: si aspetta che la pagina
+    // di "#/rosa" sia sostituita, altrimenti il primo nome finirebbe nel campo che sta per sparire.
+    const before = await page.locator('#view > .view-inner').elementHandle();
     await page.getByRole('link', { name: 'U8', exact: true }).click();
     await page.waitForURL(/cat=U8/);
+    await page.waitForFunction((el) => !el.isConnected, before);
     await page.getByText('0 giocatori in U8').waitFor();
     for (const n of ['Luca', 'Giulia', 'Marco']) {
       await page.getByLabel('Nome nuovo giocatore').fill(n);

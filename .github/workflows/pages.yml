@@ -25,8 +25,31 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # Prove nel browser (Playwright + il Chrome già installato sui runner ubuntu). Screenshot in out/ se qualcosa fallisce.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # alcune prove partono da una versione vecchia dell'app (git archive <commit>)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run e2e
+        env:
+          CHROME: /usr/bin/google-chrome
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screens
+          path: out/
+          if-no-files-found: ignore
+
   deploy:
-    needs: test
+    needs: [test, e2e]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
