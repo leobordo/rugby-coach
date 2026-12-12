@@ -21,6 +21,12 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 
 ## What's new
 
+**1.12.1** — easier on phones
+- Tactic Board: the field turns to whichever direction makes it biggest (vertical on a phone held upright); a stray "null" under the field is gone.
+- Training sheet: categories and place fold into one line, so the programme is visible straight away.
+- The yellow "save to Drive" button is smaller and covers less of the sheet; the ✕ (remove) buttons sit further from ↑ ↓.
+- No more cut-off text in the match sheet ("Contro") and in the search fields; "+ Nuovo allenamento" and "Cerca" fit on one line.
+
 **1.11.1** — better Muse sessions
 - The activation message now makes Muse ask for the **number of players expected** before proposing anything, and pick or adapt drills for that number.
 - Every session follows a fixed **progression**: at least one handling/passing drill (unless that is the theme), two or three drills on the theme from simple to hard (each with what changes from the previous one), and a final game-like drill or a match.

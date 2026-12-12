@@ -197,6 +197,7 @@ try {
   console.log('• B ha la stessa scheda aperta e scrive: avviso, nessuna perdita (unione campo per campo)');
   await B.goto(BASE + '#/seduta/' + s1 + '/foglio'); await ready(B);
   await A.goto(BASE + '#/seduta/' + s1 + '/foglio'); await ready(A);
+  await A.locator('.sheet-head details.optional').evaluate((d) => { d.open = true; }); // v1.12.1: categorie e luogo sono richiudibili
   await A.getByLabel('Luogo (facoltativo)').fill('Campo di A');
   await settle(A, 700);
   await waitUntil(() => remoteRec(s1)?.location === 'Campo di A', 'A: luogo su Drive');

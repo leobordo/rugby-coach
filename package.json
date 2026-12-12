@@ -1,6 +1,6 @@
 {
   "name": "rugby-coach",
-  "version": "1.11.1",
+  "version": "1.12.1",
   "private": true,
   "description": "PWA per allenatori di minirugby: schede di allenamento e partita, Tactic Board, salvataggio su Google Drive.",
   "license": "MIT",

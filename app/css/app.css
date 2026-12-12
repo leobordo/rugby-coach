@@ -854,3 +854,25 @@ dialog.modal :focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
 .publish-rules { margin-top: 12px; font-weight: 600; background: #fff8e1; border: 2px solid #c79a00; border-radius: 10px; padding: 8px 10px; }
 @media (max-width: 420px) { .publish-preview { grid-template-columns: 1fr; } }
 .ex-card strong, .market-card strong, .read-text, .page-title { overflow-wrap: anywhere; }
+
+/* ===== v1.12.1: usabilità da telefono ===== */
+@media (max-width: 700px) {
+  /* l'invito "Tocca per salvare su Drive" è più piccolo: copre meno la scheda */
+  .drive-invite { width: max-content; max-width: calc(100% - 24px); white-space: nowrap; min-height: 48px; padding: 0 16px; font-size: .98rem; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  /* ✕ (togli) staccato dalle frecce ↑ ↓: meno tocchi per sbaglio col pollice */
+  .row-controls > .icon-btn.danger, .module-ctl > .icon-btn.danger { margin-left: 18px; }
+  /* home: "+ Nuovo allenamento" e "Cerca" su una riga */
+  .home-toolbar .new-btn { padding: 0 10px; white-space: nowrap; min-width: 0; }
+  .filters-box > summary.btn { white-space: nowrap; padding: 0 12px; }
+  /* testi non tagliati: ricerca su tutta la riga, "Contro" a capo con il campo intero */
+  .list-toolbar > .filters input[type="search"] { flex: 1 1 100%; }
+  .head-line .inline-field.grow { flex: 1 1 100%; }
+}
+/* si capisce che i dettagli facoltativi si aprono e si chiudono */
+details.optional > summary { list-style: none; gap: 8px; }
+details.optional > summary::-webkit-details-marker { display: none; }
+details.optional > summary::before { content: "▸"; font-size: 1.1em; color: var(--brand-2); }
+details.optional[open] > summary::before { content: "▾"; }
+@media (max-width: 380px) {
+  .home-toolbar .new-btn { font-size: 1rem; }
+}
