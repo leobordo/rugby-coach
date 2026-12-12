@@ -228,6 +228,36 @@ try {
   await shot(Bm, '82-telefono-market-elenco'); await scan(Bm, 'market elenco');
   assert.deepEqual(await small(Bm), [], 'pulsanti di almeno 44 px');
   assert.equal(await hscroll(Bm), false);
+  // "mi piace": il cuore chiede l'accesso (solo nome ed email) nel tocco; più mi piace = più in alto per tutti
+  const names = async (p) => (await p.locator('.market-card strong').allInnerTexts());
+  const order0 = await names(Bm);
+  const last = order0[order0.length - 1];
+  const heart = Bm.locator('.market-card', { hasText: last }).locator('.like-btn');
+  assert.equal(await heart.innerText(), '♡ 0');
+  await heart.click();
+  await waitUntil(async () => (await heart.innerText()) === '♥ 1' && fm.likes.length === 1, 'mi piace messo');
+  assert.equal(await heart.getAttribute('aria-pressed'), 'true');
+  assert.ok((await Bm.evaluate(() => __gis.requests.at(-1))).scope === 'openid email profile', 'solo nome ed email');
+  await Bm.reload(); await ready(Bm);
+  await Bm.locator('.market-card').nth(2).waitFor({ timeout: 15000 });
+  assert.equal((await names(Bm))[0], last, 'il più apprezzato va in cima');
+  assert.equal(await Bm.locator('.market-card', { hasText: last }).locator('.like-btn').innerText(), '♥ 1', 'il cuore resta pieno');
+  await Bm.getByLabel('Ordina').selectOption('new');
+  await waitUntil(async () => JSON.stringify(await names(Bm)) === JSON.stringify(order0), 'più recenti');
+  await Bm.getByLabel('Ordina').selectOption('top');
+  await waitUntil(async () => (await names(Bm))[0] === last, 'di nuovo più apprezzati');
+  await shot(Bm, '82b-telefono-market-mi-piace');
+  assert.deepEqual(await small(Bm), [], 'cuore di almeno 44 px');
+  assert.equal(await hscroll(Bm), false);
+  // toglierlo dal dettaglio
+  await Bm.locator('.market-card', { hasText: last }).locator('a').click();
+  const bigHeart = Bm.locator('.market-actions .like-btn');
+  await bigHeart.waitFor({ timeout: 15000 });
+  assert.equal(await bigHeart.innerText(), '♥ 1');
+  await bigHeart.click();
+  await waitUntil(async () => (await bigHeart.innerText()) === '♡ 0' && fm.likes.length === 0, 'mi piace tolto');
+  await Bm.goto(BASE + '#/market'); await ready(Bm);
+  await Bm.locator('.market-card').nth(2).waitFor({ timeout: 15000 });
   await Bm.getByLabel('Categoria').selectOption('U12');
   await waitUntil(async () => (await Bm.locator('.market-card').count()) === 1 && (await Bm.locator('.market-card').innerText()).includes('Placcaggio sicuro'), 'filtro categoria');
   await Bm.getByLabel('Categoria').selectOption('');

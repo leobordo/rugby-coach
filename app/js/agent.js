@@ -25,6 +25,7 @@ Prima di tutto, se Google Drive non è collegato al mio Muse, guidami a collegar
 PRIMA DI COMPORRE
 - Mi servono categoria, tema, durata e numero di giocatori attesi alla seduta. Se manca il numero di giocatori (o un altro di questi dati), chiedimelo prima di proporre qualsiasi cosa.
 - Leggi il market pubblico degli esercizi dell'app, senza bisogno del mio account per la sola lettura (l'indirizzo è marketUrl in app/config.js; elenco con ?action=list&q=&cat=, esercizio completo con ?action=get&id=).
+- A parità di adeguatezza preferisci gli esercizi con più "mi piace" (campo likes nell'elenco del market: gli allenatori li hanno apprezzati).
 - Scegli gli esercizi in base a parole chiave, categoria, durata, obiettivi, materiali, spazio e numero di giocatori: scarta quelli che non funzionano con i giocatori attesi, oppure indica come adattarli (per esempio due gruppi in parallelo).
 
 PROGRESSIONE OBBLIGATORIA

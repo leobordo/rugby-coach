@@ -128,3 +128,24 @@ test('variante: il riferimento all\'originale lo decide il server', () => {
   const plain = post({ action: 'publish', token: 'tokL', exercise: { name: 'Mio' } });
   assert.equal(get({ action: 'get', id: plain.id }).item.basedOn, null);
 });
+
+test('mi piace: numeri pubblici, email private, ordine e pulizia quando il gestore elimina', () => {
+  const { get, post, ctx } = load({ ...USERS, tokB: { email: 'bruno@gmail.com', name: 'Bruno' } });
+  const a = post({ action: 'publish', token: 'tokA', exercise: { ...EX, name: 'Primo' } }).id;
+  const b = post({ action: 'publish', token: 'tokA', exercise: { ...EX, name: 'Secondo' } }).id;
+  assert.equal(post({ action: 'like', token: 'falso', id: a, like: true }).ok, false, 'serve l\'accesso');
+  assert.deepEqual(post({ action: 'like', token: 'tokB', id: a, like: true }), { ok: true, liked: true, likes: 1 });
+  assert.deepEqual(post({ action: 'like', token: 'tokB', id: a, like: true }), { ok: true, liked: true, likes: 1 });
+  assert.deepEqual(post({ action: 'like', token: 'tokL', id: a, like: true }), { ok: true, liked: true, likes: 2 });
+  assert.equal(post({ action: 'like', token: 'tokB', id: 'mx-nope', like: true }).error, 'non-trovato');
+  const list = get({ action: 'list' });
+  assert.deepEqual(list.items.map((e) => [e.id, e.likes]), [[a, 2], [b, 0]]);
+  assert.equal(get({ action: 'get', id: a }).likes, 2);
+  assert.equal(JSON.stringify(list).includes('bruno@gmail.com'), false);
+  assert.deepEqual(post({ action: 'myLikes', token: 'tokB' }), { ok: true, ids: [a] });
+  assert.deepEqual(post({ action: 'like', token: 'tokB', id: a, like: false }), { ok: true, liked: false, likes: 1 });
+  assert.deepEqual(post({ action: 'myLikes', token: 'tokB' }), { ok: true, ids: [] });
+  assert.equal(post({ action: 'delete', token: 'tokL', id: a }).ok, true);
+  const likesFile = Object.values(ctx.all)[0].files.find((f) => f.name === 'mipiace.json');
+  assert.deepEqual(JSON.parse(likesFile.content), [], 'i mi piace dell\'esercizio eliminato spariscono');
+});
