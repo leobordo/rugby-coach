@@ -25,6 +25,7 @@ const MESSAGES = {
   'disegno-non-valido': 'Il disegno di questo esercizio non si può pubblicare.',
   'troppe-pubblicazioni': 'Hai già pubblicato molti esercizi oggi: riprova domani.',
   'occupato-riprova': 'Il market è occupato in questo momento: riprova tra qualche secondo.',
+  'troppi-mi-piace': 'Hai messo tanti "mi piace" oggi: riprova domani.',
   'non-autorizzato': 'Solo il gestore del market può eliminare gli esercizi.',
   'id-non-valido': 'Esercizio non trovato nel market.',
   'non-trovato': 'Questo esercizio non è più nel market.',
@@ -57,6 +58,7 @@ function cleanDuration(v) {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 && n <= LIMITS.durationMax ? Math.round(n) : null;
 }
+const cleanCount = (v) => Math.max(0, Math.min(1e6, Math.floor(Number(v) || 0)));
 const cleanDate = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
 // Esercizio da cui deriva una variante (deciso dal server): { id, name, author } ripulito, o null
@@ -82,8 +84,11 @@ export function cleanEntry(e) {
     publishedAt: cleanDate(e.publishedAt),
     thumb: safeListThumb(e.thumb),
     basedOn: cleanBasedOn(e.basedOn),
+    likes: cleanCount(e.likes),
   };
 }
+
+export const MARKET_SORTS = ['top', 'new']; // più "mi piace" prima (predefinito) / più recenti prima
 
 // Esercizio completo (dettaglio): { id, author, publishedAt, exercise } ripulito. null se non valido.
 export function cleanItem(item) {
@@ -210,8 +215,8 @@ export function createMarketClient({ url, fetch: fetchFn, timeoutMs = 15000, isO
   }
 
   return {
-    async list({ q = '', cat = '', offset = 0, limit = 24 } = {}) {
-      const b = await call('GET', { action: 'list', q: cleanText(q, 100), cat: CATEGORIES.includes(cat) ? cat : '', offset: Math.max(0, offset | 0), limit });
+    async list({ q = '', cat = '', offset = 0, limit = 24, sort = 'top' } = {}) {
+      const b = await call('GET', { action: 'list', q: cleanText(q, 100), cat: CATEGORIES.includes(cat) ? cat : '', offset: Math.max(0, offset | 0), limit, sort: MARKET_SORTS.includes(sort) ? sort : 'top' });
       const items = (Array.isArray(b.items) ? b.items : []).map(cleanEntry).filter(Boolean);
       return { total: Math.max(0, Number(b.total) || 0), offset: Math.max(0, Number(b.offset) || 0), items };
     },
@@ -220,7 +225,19 @@ export function createMarketClient({ url, fetch: fetchFn, timeoutMs = 15000, isO
       const b = await call('GET', { action: 'get', id });
       const item = cleanItem(b.item);
       if (!item) throw new MarketError('risposta-non-valida');
+      item.likes = cleanCount(b.likes);
       return item;
+    },
+    // Mette (like true) o toglie (like false) il "mi piace": { liked, likes }
+    async like({ token, id, like }) {
+      if (!MARKET_ID_RE.test(String(id || ''))) throw new MarketError('id-non-valido');
+      const b = await call('POST', { action: 'like', token, id, like: like === true });
+      return { liked: b.liked === true, likes: cleanCount(b.likes) };
+    },
+    // Esercizi a cui ho messo "mi piace" (anche da altri dispositivi)
+    async myLikes({ token }) {
+      const b = await call('POST', { action: 'myLikes', token });
+      return (Array.isArray(b.ids) ? b.ids : []).filter((id) => MARKET_ID_RE.test(String(id))).slice(0, 5000);
     },
     async publish({ token, exercise, listThumb, basedOn = null }) {
       const b = await call('POST', { action: 'publish', token, exercise, listThumb: safeListThumb(listThumb), basedOn: MARKET_ID_RE.test(String(basedOn || '')) ? basedOn : undefined });

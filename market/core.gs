@@ -12,6 +12,7 @@ var MARKET_LIMITS = {
   listThumbChars: 16000,   // miniatura piccola mostrata nell'elenco (~12 KB)
   bodyChars: 600000,       // richiesta completa
   publishPerDay: 30,       // pubblicazioni per allenatore ogni 24 ore
+  likesPerDay: 300,        // "mi piace" (messi o tolti) per allenatore ogni 24 ore
   pageMax: 48,
 };
 var MARKET_THUMB_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -117,9 +118,14 @@ function marketNorm(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
-/** Filtra e pagina il catalogo. params: q, cat, offset, limit. Più recenti prima. */
-function marketQuery(entries, params) {
+/**
+ * Filtra e pagina il catalogo. params: q, cat, offset, limit, sort.
+ * sort "top" (predefinito): più "mi piace" prima, a pari merito più recenti; sort "new": più recenti prima.
+ * counts: { id: numero di "mi piace" } (marketLikeCounts); ogni voce restituita ha il suo "likes".
+ */
+function marketQuery(entries, params, counts) {
   params = params || {};
+  counts = counts || {};
   var q = marketNorm(params.q).trim();
   var words = q ? q.split(/\s+/) : [];
   var cat = MARKET_CATEGORIES.indexOf(params.cat) >= 0 ? params.cat : '';
@@ -129,7 +135,17 @@ function marketQuery(entries, params) {
     var hay = marketNorm([e.name, e.objectives, e.description, e.keywords.join(' '), e.materials, e.author].join(' '));
     return words.every(function (w) { return hay.indexOf(w) >= 0; });
   });
-  list.sort(function (a, b) { return a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : 0; });
+  list = list.map(function (e) {
+    var copy = {};
+    for (var k in e) if (Object.prototype.hasOwnProperty.call(e, k)) copy[k] = e[k];
+    copy.likes = counts[e.id] || 0;
+    return copy;
+  });
+  var byNew = params.sort === 'new';
+  list.sort(function (a, b) {
+    if (!byNew && a.likes !== b.likes) return b.likes - a.likes;
+    return a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : 0;
+  });
   var offset = Math.max(0, Math.floor(Number(params.offset) || 0));
   var limit = Math.min(MARKET_LIMITS.pageMax, Math.max(1, Math.floor(Number(params.limit) || 24)));
   return { total: list.length, offset: offset, items: list.slice(offset, offset + limit) };
@@ -170,4 +186,36 @@ function marketRecentCount(log, email, nowMs) {
 
 function marketNewId(nowMs, rand) {
   return 'mx-' + nowMs.toString(36) + '-' + Math.floor(rand * 1e9).toString(36);
+}
+
+// ---------- "mi piace" ----------
+// likes: [{ id, email, at }] (file privato: le email non escono mai). Un "mi piace" per allenatore e per esercizio.
+
+/** { id: numero di "mi piace" } */
+function marketLikeCounts(likes) {
+  var out = {};
+  (likes || []).forEach(function (r) { if (r && r.id) out[r.id] = (out[r.id] || 0) + 1; });
+  return out;
+}
+
+/**
+ * Mette (like true) o toglie (like false) il "mi piace" di email sull'esercizio id. Idempotente: rimettere un
+ * "mi piace" già messo non cambia nulla. catalog serve a verificare che l'esercizio esista; log: [{ email, at }]
+ * delle azioni recenti per il limite giornaliero.
+ * Ritorna { ok, changed, liked, likes, likesList } oppure { ok: false, error }.
+ */
+function marketApplyLike(likes, catalog, log, email, id, like, nowMs) {
+  if (!id || typeof id !== 'string' || !/^mx-[a-z0-9-]+$/.test(id)) return { ok: false, error: 'id-non-valido' };
+  if (typeof like !== 'boolean') return { ok: false, error: 'richiesta-non-valida' };
+  var exists = (catalog || []).some(function (e) { return e && e.id === id; });
+  if (!exists) return { ok: false, error: 'non-trovato' };
+  likes = (likes || []).slice();
+  var idx = -1;
+  for (var i = 0; i < likes.length; i++) if (likes[i].id === id && likes[i].email === email) { idx = i; break; }
+  var has = idx >= 0;
+  var changed = has !== like;
+  if (changed && marketRecentCount(log, email, nowMs) >= MARKET_LIMITS.likesPerDay) return { ok: false, error: 'troppi-mi-piace' };
+  if (changed && like) likes.push({ id: id, email: email, at: new Date(nowMs).toISOString() });
+  if (changed && !like) likes.splice(idx, 1);
+  return { ok: true, changed: changed, liked: like, likes: marketLikeCounts(likes)[id] || 0, likesList: likes };
 }

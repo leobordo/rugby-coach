@@ -7,7 +7,7 @@ import * as sync from '../app-sync.js';
 import { CATEGORIES, formatDateIT } from '../model.js';
 import { normalizeBoard, phaseCount } from '../board/model.js';
 import { renderSVG, exportSize } from '../board/render.js';
-import { createMarketClient, MarketError, findImported, toLocalExercise, publishPayload, cleanText, isUnchangedCopy } from '../market.js';
+import { createMarketClient, MarketError, findImported, toLocalExercise, publishPayload, cleanText, isUnchangedCopy, MARKET_SORTS, MARKET_ID_RE } from '../market.js';
 import { pageHeader, viewHref, drawingSrc } from './common.js';
 
 let client = null;
@@ -25,6 +25,59 @@ export const marketEnabled = () => !!sync.marketUrl();
 const dateIT = (iso) => (iso ? formatDateIT(iso.slice(0, 10)) : '');
 const errText = (e) => (e instanceof MarketError ? e.message : sync.friendlyError(e));
 
+// ---------- "mi piace" ----------
+// Gli esercizi a cui ho messo "mi piace" si ricordano sul dispositivo (impostazione "marketLiked") e, quando c'è già
+// l'accesso al market in questa sessione, si riallineano col server (anche quelli messi da un altro dispositivo).
+async function likedSet() {
+  const v = await repo.getSetting('marketLiked', []);
+  return new Set(Array.isArray(v) ? v.filter((id) => MARKET_ID_RE.test(String(id))) : []);
+}
+async function rememberLike(id, liked) {
+  const set = await likedSet();
+  if (liked) set.add(id); else set.delete(id);
+  await repo.setSetting('marketLiked', [...set]);
+}
+async function refreshLikedFromServer() {
+  const t = sync.currentMarketToken();
+  if (!t) return false; // niente finestre di Google solo per questo
+  try { await repo.setSetting('marketLiked', await market().myLikes({ token: t })); return true; } catch { return false; }
+}
+
+// Cuore con il numero di "mi piace". Il tocco chiede l'accesso a Google SUBITO (dentro il gesto), poi aggiorna.
+function likeButton(id, { likes = 0, liked = false, big = false, name = '' } = {}) {
+  const st = { likes, liked, busy: false };
+  const b = h('button.btn.like-btn' + (big ? '.big' : ''), { type: 'button' });
+  const paint = () => {
+    b.textContent = (st.liked ? '♥ ' : '♡ ') + st.likes;
+    b.classList.toggle('liked', st.liked);
+    b.setAttribute('aria-pressed', st.liked ? 'true' : 'false');
+    b.setAttribute('aria-label', `${st.liked ? 'Togli mi piace' : 'Mi piace'}${name ? ' a ' + name : ''}: ${st.likes} mi piace`);
+    b.title = st.liked ? 'Togli il tuo mi piace' : 'Mi piace';
+  };
+  b.addEventListener('click', () => {
+    if (st.busy) return;
+    const tokenP = sync.marketTokenInGesture().catch((e) => ({ error: e })); // subito, dentro il tocco
+    const want = !st.liked;
+    const before = { ...st };
+    st.busy = true; st.liked = want; st.likes = Math.max(0, st.likes + (want ? 1 : -1)); paint();
+    (async () => {
+      try {
+        const token = await tokenP;
+        if (!token || token.error) throw (token && token.error) || new MarketError('accesso-mancante');
+        const r = await market().like({ token, id, like: want });
+        st.liked = r.liked; st.likes = r.likes;
+        await rememberLike(id, r.liked);
+      } catch (e) {
+        st.liked = before.liked; st.likes = before.likes;
+        toast(errText(e), 'error', 6000);
+      }
+      st.busy = false; paint();
+    })();
+  });
+  paint();
+  return b;
+}
+
 // Linguette in cima a Libreria e Market (il market non affolla la barra di navigazione)
 export function libraryTabs(active) {
   if (!marketEnabled()) return null;
@@ -37,14 +90,17 @@ export function libraryTabs(active) {
 export async function marketView(root, params, query) {
   if (!marketEnabled()) { root.append(h('p.empty', 'Il market non è disponibile in questa versione dell\'app.')); return; }
   sync.preloadMarketAccess();
-  const state = { q: (query.get('q') || '').slice(0, 100), cat: CATEGORIES.includes(query.get('cat')) ? query.get('cat') : '', offset: 0, total: 0, items: [], loading: false, error: null };
+  const state = { q: (query.get('q') || '').slice(0, 100), cat: CATEGORIES.includes(query.get('cat')) ? query.get('cat') : '', sort: MARKET_SORTS.includes(query.get('ordine')) ? query.get('ordine') : 'top', offset: 0, total: 0, items: [], loading: false, error: null };
   const search = h('input.input', { type: 'search', placeholder: 'Cerca per nome, parola chiave o autore…', 'aria-label': 'Cerca nel market', value: state.q });
   const catSel = h('select.input', { 'aria-label': 'Categoria' }, h('option', { value: '' }, 'Tutte le categorie'), CATEGORIES.map((c) => h('option', { value: c, selected: c === state.cat }, c)));
+  const sortSel = h('select.input', { 'aria-label': 'Ordina' },
+    h('option', { value: 'top', selected: state.sort === 'top' }, '♥ Più apprezzati'),
+    h('option', { value: 'new', selected: state.sort === 'new' }, 'Più recenti'));
   const grid = h('div.ex-grid.market-grid', { 'aria-live': 'polite' });
   const foot = h('div.market-foot');
   root.append(pageHeader('Market degli esercizi', { sub: 'Esercizi pubblicati dagli allenatori: aprili e aggiungili alla tua libreria.' }),
     libraryTabs('market') || '',
-    h('div.list-toolbar', h('div.filters', search, catSel)), grid, foot);
+    h('div.list-toolbar', h('div.filters', search, catSel, sortSel)), grid, foot);
 
   let token = 0;
   async function load({ more = false } = {}) {
@@ -53,7 +109,7 @@ export async function marketView(root, params, query) {
     if (!more) { state.offset = 0; state.items = []; }
     draw();
     try {
-      const res = await market().list({ q: state.q, cat: state.cat, offset: more ? state.items.length : 0, limit: 24 });
+      const res = await market().list({ q: state.q, cat: state.cat, sort: state.sort, offset: more ? state.items.length : 0, limit: 24 });
       if (my !== token) return;
       state.total = res.total;
       state.items = more ? [...state.items, ...res.items.filter((x) => !state.items.some((y) => y.id === x.id))] : res.items;
@@ -67,8 +123,9 @@ export async function marketView(root, params, query) {
 
   async function draw() {
     const mine = await repo.list('exercise');
+    const liked = await likedSet();
     clear(grid); clear(foot);
-    for (const e of state.items) grid.append(entryCard(e, findImported(mine, e.id)));
+    for (const e of state.items) grid.append(entryCard(e, findImported(mine, e.id), liked.has(e.id)));
     if (state.loading && !state.items.length) grid.append(h('p.empty.market-loading', 'Carico gli esercizi del market…'));
     if (state.error) {
       foot.append(h('div.banner.warn.market-error', h('p', errText(state.error)),
@@ -89,13 +146,15 @@ export async function marketView(root, params, query) {
   const reload = debounce(() => load(), 350);
   search.addEventListener('input', () => { state.q = search.value.trim().slice(0, 100); reload(); });
   catSel.addEventListener('change', () => { state.cat = catSel.value; load(); });
+  sortSel.addEventListener('change', () => { state.sort = sortSel.value; load(); });
+  refreshLikedFromServer().then((ok) => { if (ok && root.isConnected && !state.loading) draw(); });
   const onOnline = () => { if (state.error && root.isConnected) load(); };
   window.addEventListener('online', onOnline);
   await load();
   return () => window.removeEventListener('online', onOnline);
 }
 
-function entryCard(e, imported) {
+function entryCard(e, imported, liked) {
   return h('article.ex-card.market-card',
     h('a.ex-main', { href: '#/market/' + encodeURIComponent(e.id) },
       e.thumb ? h('img.ex-thumb', { src: e.thumb, alt: 'Disegno ' + e.name, loading: 'lazy' }) : h('div.ex-thumb.none', 'Nessun disegno'),
@@ -103,7 +162,8 @@ function entryCard(e, imported) {
       h('small', [e.categories.join(' '), e.durationMin ? e.durationMin + ' min' : '', e.phases > 1 ? `${e.phases} fasi` : ''].filter(Boolean).join(' · ') || ' '),
       h('small.market-by', ['di ' + e.author, dateIT(e.publishedAt)].filter(Boolean).join(' · ')),
       e.basedOn ? h('small.market-based', `Variante di «${e.basedOn.name}» di ${e.basedOn.author}`) : null),
-    imported ? h('div.ex-foot', h('span.badge.market', 'Nella tua libreria')) : null);
+    h('div.ex-foot', imported ? h('span.badge.market', 'Nella tua libreria') : null,
+      likeButton(e.id, { likes: e.likes, liked, name: e.name })));
 }
 
 // ---------- dettaglio ----------
@@ -173,6 +233,7 @@ export async function marketItemView(root, { id }) {
     const drawActions = async () => {
       clear(actions);
       const existing = findImported(await repo.list('exercise'), item.id);
+      actions.append(likeButton(item.id, { likes: item.likes, liked: (await likedSet()).has(item.id), big: true, name: x.name }));
       if (existing) {
         actions.append(h('span.badge.market.big-badge', 'Già nella tua libreria'), h('a.btn.primary.big', { href: viewHref(existing) }, 'Apri'));
       } else {

@@ -14,12 +14,18 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Google Drive in one tap**: sign in once and a *Rugby Coach* folder is created (or found again). Each sheet is saved as a `.docx` that mirrors the paper original, and app data is kept in a separate *File per l'app* subfolder. Files are updated in place and never duplicated.
 - **Multi-device sync**: changes made on another phone or computer arrive automatically. Concurrent edits are merged per item, an open sheet is never overwritten, and conflicting versions are kept as copies instead of being lost. Deletions go to the Drive trash and propagate to every device.
 - **Coach groups**: create a group (e.g. "U12 squad"), invite other coaches with a link, and share drills, plans, sessions, matches and the squad list. Invites can be closed, members removed, and changes from other coaches show up with their name. When a teammate adds a drill or a plan, the others get a short notice in the app.
-- **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
+- **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap and like the ones they enjoy, and the most liked drills are shown first. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
 - **Share** any sheet or the drill library as a Word document through the phone's share sheet (WhatsApp, email, Drive…), even without Drive connected.
 - **Muse agent setup**: **Settings › Agente Muse** copies a one-time activation message and opens Muse. After pasting and sending it once, the coach can ask in plain language for a session composed from market drills, with authors credited and saving only after approval.
 - **Designed for phones and for non-technical coaches**: big buttons, plain language, advanced options tucked away. It also adapts to tablets and desktops, where pages sit in a single centred column aligned with the top bar.
 
 ## What's new
+
+**1.12.0** — likes in the drill market
+- Every market drill has a **♡ heart** with its number of likes, on the card and on the drill page. One tap adds the coach's like, another removes it; one like per coach per drill. The first tap opens the market's name-and-email Google sign-in, inside the tap.
+- The market now shows the **most liked drills first** by default; **Ordina › Più recenti** brings back newest first.
+- Likes are stored privately next to the catalogue (`mipiace.json`): only the counts are public, never who liked what. Removing a drill also removes its likes. Daily limit of 300 like changes per coach.
+- **Server update needed**: paste the new `market/core.gs` and `market/Code.gs` into the Apps Script project and deploy a new version (same URL). Until then the app shows 0 likes and a plain error when tapping the heart.
 
 **1.11.1** — better Muse sessions
 - The activation message now makes Muse ask for the **number of players expected** before proposing anything, and pick or adapt drills for that number.

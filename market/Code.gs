@@ -4,14 +4,17 @@
  *   Rugby Coach Market (non modificare)/
  *     catalogo.json          elenco pubblico (metadati + miniature piccole)
  *     registro.json          chi ha pubblicato cosa e quando (privato, mai esposto)
+ *     mipiace.json           chi ha messo "mi piace" a cosa (privato, mai esposto; fuori si vedono solo i numeri)
  *     esercizi/<id>.json     esercizio completo
  *
  * API (JSON):
- *   GET  ?action=list&q=&cat=&offset=&limit=   -> { ok, total, offset, items }
- *   GET  ?action=get&id=                        -> { ok, item }
+ *   GET  ?action=list&q=&cat=&offset=&limit=&sort=top|new -> { ok, total, offset, items } (items[].likes)
+ *   GET  ?action=get&id=                        -> { ok, item, likes }
  *   POST {"action":"publish","token","exercise","listThumb","basedOn"?} -> { ok, id }
  *   POST {"action":"delete","token","id"}       -> { ok }   (solo amministratore)
  *   POST {"action":"me","token"}                -> { ok, name, isAdmin }
+ *   POST {"action":"like","token","id","like":true|false} -> { ok, liked, likes }
+ *   POST {"action":"myLikes","token"}           -> { ok, ids }   (esercizi a cui ho messo "mi piace")
  * Le POST usano Content-Type text/plain per evitare il preflight CORS.
  */
 
@@ -24,7 +27,7 @@ function doGet(e) {
   try {
     if (p.action === 'get') return marketJson_(getItem_(p.id));
     if (p.action === 'list' || !p.action) {
-      var res = marketQuery(readJson_(catalogFile_(), []), p);
+      var res = marketQuery(readJson_(catalogFile_(), []), p, marketLikeCounts(readJson_(likesFile_(), [])));
       return marketJson_({ ok: true, v: MARKET_API_VERSION, total: res.total, offset: res.offset, items: res.items });
     }
     return marketJson_({ ok: false, error: 'azione-sconosciuta' });
@@ -45,6 +48,8 @@ function doPost(e) {
     if (body.action === 'me') return marketJson_({ ok: true, name: who.name, isAdmin: marketIsAdmin(who.email, ADMIN_EMAIL) });
     if (body.action === 'publish') return marketJson_(publish_(who, body.exercise, body.listThumb, body.basedOn));
     if (body.action === 'delete') return marketJson_(remove_(who, body.id));
+    if (body.action === 'like') return marketJson_(like_(who, body.id, body.like));
+    if (body.action === 'myLikes') return marketJson_(myLikes_(who));
     return marketJson_({ ok: false, error: 'azione-sconosciuta' });
   } catch (err) {
     console.error(err);
@@ -88,6 +93,10 @@ function remove_(who, id) {
     var files = itemsFolder_().getFilesByName(id + '.json');
     while (files.hasNext()) files.next().setTrashed(true);
     writeJson_(catalogFile_(), next);
+    var likesFile = likesFile_();
+    var likes = readJson_(likesFile, []);
+    var keptLikes = likes.filter(function (r) { return r.id !== id; });
+    if (keptLikes.length !== likes.length) writeJson_(likesFile, keptLikes);
     var log = readJson_(registryFile_(), []);
     log.forEach(function (r) { if (r.id === id) r.deletedAt = new Date().toISOString(); });
     writeJson_(registryFile_(), log);
@@ -101,7 +110,44 @@ function getItem_(id) {
   if (!id || !/^mx-[a-z0-9-]+$/.test(id)) return { ok: false, error: 'id-non-valido' };
   var files = itemsFolder_().getFilesByName(id + '.json');
   if (!files.hasNext()) return { ok: false, error: 'non-trovato' };
-  return { ok: true, v: MARKET_API_VERSION, item: JSON.parse(files.next().getBlob().getDataAsString()) };
+  var likes = marketLikeCounts(readJson_(likesFile_(), []))[id] || 0;
+  return { ok: true, v: MARKET_API_VERSION, item: JSON.parse(files.next().getBlob().getDataAsString()), likes: likes };
+}
+
+function like_(who, id, like) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'occupato-riprova' };
+  try {
+    var now = Date.now();
+    var file = likesFile_();
+    var all = readJson_(file, []);
+    var res = marketApplyLike(all, readJson_(catalogFile_(), []), all.concat(likesLog_()), who.email, id, like, now);
+    if (!res.ok) return res;
+    if (res.changed) {
+      writeJson_(file, res.likesList);
+      if (!like) likesLogPush_(who.email, now); // anche togliere conta per il limite giornaliero
+    }
+    return { ok: true, liked: res.liked, likes: res.likes };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function myLikes_(who) {
+  var ids = readJson_(likesFile_(), []).filter(function (r) { return r.email === who.email; }).map(function (r) { return r.id; });
+  return { ok: true, ids: ids };
+}
+
+// "Mi piace" tolti nelle ultime 24 ore (per il limite giornaliero): proprietà dello script, ripulita a ogni scrittura
+function likesLog_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('likesLog');
+  try { var v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch (err) { return []; }
+}
+function likesLogPush_(email, nowMs) {
+  var since = nowMs - 24 * 3600 * 1000;
+  var log = likesLog_().filter(function (r) { return Date.parse(r.at) >= since; });
+  log.push({ email: email, at: new Date(nowMs).toISOString() });
+  PropertiesService.getScriptProperties().setProperty('likesLog', JSON.stringify(log.slice(-2000)));
 }
 
 // ---------- Drive ----------
@@ -124,6 +170,7 @@ function childFile_(name, init) {
 
 function catalogFile_() { return childFile_('catalogo.json', []); }
 function registryFile_() { return childFile_('registro.json', []); }
+function likesFile_() { return childFile_('mipiace.json', []); }
 
 function itemsFolder_() {
   var root = rootFolder_();
@@ -158,7 +205,7 @@ function marketJson_(obj) {
 
 /** Da eseguire una volta dall'editor: crea le cartelle e chiede le autorizzazioni. */
 function setup() {
-  catalogFile_(); registryFile_(); itemsFolder_();
+  catalogFile_(); registryFile_(); likesFile_(); itemsFolder_();
   UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo', { muteHttpExceptions: true });
   console.log('Pronto. Cartella: ' + rootFolder_().getUrl());
 }
