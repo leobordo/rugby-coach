@@ -879,3 +879,9 @@ details.optional[open] > summary::before { content: "▾"; }
 @media (max-width: 380px) {
   .home-toolbar .new-btn { font-size: 1rem; }
 }
+
+/* v1.13.0: seduta proposta da un agente (#/importa) */
+.import-list { margin: 12px 0; padding-left: 26px; }
+.import-list li { margin: 8px 0; overflow-wrap: anywhere; }
+.import-list .market-by { color: #555; }
+.import-missing { color: #7a3e00; font-style: italic; }

@@ -8,8 +8,10 @@
  *     esercizi/<id>.json     esercizio completo
  *
  * API (JSON):
- *   GET  ?action=list&q=&cat=&offset=&limit=&sort=top|new -> { ok, total, offset, items } (items[].likes)
- *   GET  ?action=get&id=                        -> { ok, item, likes }
+ *   GET  ?action=list&q=&cat=&offset=&limit=&sort=top|new&thumbs=0? -> { ok, total, offset, items } (items[].likes)
+ *   GET  ?action=get&id=&drawing=0?             -> { ok, item, likes }
+ *   thumbs=0 / drawing=0: versione leggera per gli agenti, senza immagini né disegno (l'elenco leggero resta in
+ *   cache 10 minuti; ogni pubblicazione, eliminazione o "mi piace" la rinnova).
  *   POST {"action":"publish","token","exercise","listThumb","basedOn"?} -> { ok, id }
  *   POST {"action":"delete","token","id"}       -> { ok }   (solo amministratore)
  *   POST {"action":"me","token"}                -> { ok, name, isAdmin }
@@ -25,10 +27,20 @@ var ROOT_NAME = 'Rugby Coach Market (non modificare)';
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'get') return marketJson_(getItem_(p.id));
+    if (p.action === 'get') {
+      var got = getItem_(p.id);
+      if (got.ok && p.drawing === '0') got.item = marketWithoutDrawing(got.item);
+      return marketJson_(got);
+    }
     if (p.action === 'list' || !p.action) {
+      var light = p.thumbs === '0';
+      var key = light ? marketListCacheKey(cacheGen_(), p) : null;
+      var hit = key ? CacheService.getScriptCache().get(key) : null;
+      if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
       var res = marketQuery(readJson_(catalogFile_(), []), p, marketLikeCounts(readJson_(likesFile_(), [])));
-      return marketJson_({ ok: true, v: MARKET_API_VERSION, total: res.total, offset: res.offset, items: res.items });
+      var text = JSON.stringify({ ok: true, v: MARKET_API_VERSION, total: res.total, offset: res.offset, items: light ? marketWithoutThumbs(res.items) : res.items });
+      if (key && text.length < 90000) { try { CacheService.getScriptCache().put(key, text, 600); } catch (err) { /* senza cache */ } }
+      return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
     }
     return marketJson_({ ok: false, error: 'azione-sconosciuta' });
   } catch (err) {
@@ -76,6 +88,7 @@ function publish_(who, exercise, listThumb, basedOnId) {
     writeJson_(catalogFile_(), catalog);
     log.push({ id: id, email: who.email, name: who.name, at: at, title: v.exercise.name });
     writeJson_(registryFile_(), log);
+    newCacheGen_();
     return { ok: true, id: id };
   } finally {
     lock.releaseLock();
@@ -100,6 +113,7 @@ function remove_(who, id) {
     var log = readJson_(registryFile_(), []);
     log.forEach(function (r) { if (r.id === id) r.deletedAt = new Date().toISOString(); });
     writeJson_(registryFile_(), log);
+    newCacheGen_();
     return { ok: true, removed: catalog.length - next.length };
   } finally {
     lock.releaseLock();
@@ -126,6 +140,7 @@ function like_(who, id, like) {
     if (res.changed) {
       writeJson_(file, res.likesList);
       if (!like) likesLogPush_(who.email, now); // anche togliere conta per il limite giornaliero
+      newCacheGen_();
     }
     return { ok: true, liked: res.liked, likes: res.likes };
   } finally {
@@ -149,6 +164,19 @@ function likesLogPush_(email, nowMs) {
   log.push({ email: email, at: new Date(nowMs).toISOString() });
   PropertiesService.getScriptProperties().setProperty('likesLog', JSON.stringify(log.slice(-2000)));
 }
+
+// ---------- cache degli elenchi leggeri (agenti) ----------
+// Una "generazione" nella cache: cambiarla rende vecchi tutti gli elenchi salvati, che poi scadono da soli.
+function cacheGen_() {
+  var c = CacheService.getScriptCache();
+  var g = c.get('gen');
+  if (!g) { g = newGenValue_(); c.put('gen', g, 21600); }
+  return g;
+}
+function newCacheGen_() {
+  try { CacheService.getScriptCache().put('gen', newGenValue_(), 21600); } catch (err) { /* scade da sola */ }
+}
+function newGenValue_() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 // ---------- Drive ----------
 

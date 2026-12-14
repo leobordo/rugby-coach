@@ -4,7 +4,8 @@
 import { h, clear, toast, confirmDialog, modal, debounce } from '../ui.js';
 import * as repo from '../repo.js';
 import * as sync from '../app-sync.js';
-import { CATEGORIES, formatDateIT } from '../model.js';
+import { CATEGORIES, formatDateIT, sanitizeModules } from '../model.js';
+import { parseSessionLink, sessionFromLink } from '../agent.js';
 import { normalizeBoard, phaseCount } from '../board/model.js';
 import { renderSVG, exportSize } from '../board/render.js';
 import { createMarketClient, MarketError, findImported, toLocalExercise, publishPayload, cleanText, isUnchangedCopy, MARKET_SORTS, MARKET_ID_RE } from '../market.js';
@@ -286,6 +287,83 @@ export async function addToLibrary(item) {
   } else local.drawing = null;
   await repo.save(local);
   return local;
+}
+
+// ---------- seduta proposta da un agente (link "Apri in Rugby Coach": #/importa?data=&cat=&e=<id>:<min>) ----------
+// Si mostra la proposta e la scheda si crea solo col tocco dell'allenatore. Lo stesso link non crea due sedute.
+const IMPORTS_KEY = 'agentImports';
+export async function importView(root, params, query) {
+  const link = parseSessionLink(query);
+  root.append(pageHeader('Seduta proposta', { back: '#/', sub: 'Controlla gli esercizi, poi tocca "Crea la seduta".' }));
+  const body = h('div.read-body.import-body');
+  root.append(body);
+  if (!link.items.length) {
+    body.append(h('div.banner.warn', h('p', 'Questo link non contiene esercizi. Chiedi all\'agente di rifarlo.'), h('a.btn', { href: '#/' }, 'Torna alle schede')));
+    return;
+  }
+  const done = ((await repo.getSetting(IMPORTS_KEY, {})) || {})[link.key];
+  const already = done ? await repo.get('session', done) : null;
+  const needsMarket = link.items.some((it) => it.marketId);
+  if (needsMarket && !marketEnabled()) {
+    body.append(h('p.empty', 'Il market non è disponibile in questa versione dell\'app.'));
+    return;
+  }
+  const draw = async () => {
+    clear(body);
+    body.append(h('p.empty.market-loading', 'Carico gli esercizi…'));
+    let found;
+    try {
+      found = await Promise.all(link.items.map((it) => (it.marketId
+        ? market().get(it.marketId).catch((e) => { if (e instanceof MarketError && e.code === 'non-trovato') return null; throw e; })
+        : null)));
+    } catch (e) {
+      clear(body);
+      body.append(h('div.banner.warn.market-error', h('p', errText(e)),
+        h('div.btn-row', h('button.btn', { type: 'button', on: { click: draw } }, 'Riprova'), h('a.btn', { href: '#/' }, 'Torna alle schede'))));
+      return;
+    }
+    clear(body);
+    const facts = [['Giorno', formatDateIT(link.date)], ['Categorie', link.categories.join(' · ')], ['Luogo', link.location]].filter(([, v]) => v);
+    let total = 0;
+    const rows = link.items.map((it, i) => {
+      const item = found[i];
+      if (it.marketId && !item) { return h('li.import-missing', 'Esercizio non trovato nel market: verrà saltato'); }
+      const min = it.durationMin ?? (item ? item.exercise.durationMin : null);
+      if (min) total += min;
+      return h('li', h('strong', item ? item.exercise.name : it.name),
+        item ? h('span.market-by', ' di ' + item.author) : h('span.market-by', ' (senza esercizio del market)'),
+        min ? h('span', ` · ${min} min`) : null);
+    });
+    // (append del DOM scriverebbe "null": si tolgono le parti vuote)
+    body.append(...[h('dl.read-facts', facts.map(([k, v]) => h('div', h('dt', k), h('dd', v)))),
+      h('ol.import-list', rows),
+      total ? h('p', 'Durata totale: ', h('strong', total + ' min')) : null,
+      link.skipped ? h('p.hint', `Il link aveva troppi esercizi: ${link.skipped} non sono stati letti.`) : null,
+      needsMarket ? h('p.hint', 'Gli esercizi del market vanno anche nella tua libreria, con il nome dell\'autore.') : null].filter(Boolean));
+    const actions = h('div.page-actions.market-actions');
+    if (already) actions.append(h('span.badge.market.big-badge', 'Hai già creato questa seduta'), h('a.btn.primary.big', { href: viewHref(already) }, 'Apri'));
+    if (found.some(Boolean) || link.items.some((it) => !it.marketId)) {
+      const create = h(already ? 'button.btn' : 'button.btn.primary.big', { type: 'button', on: { click: async () => {
+        sync.renewInGesture(); // accesso a Drive scaduto: si rinnova nel tocco, prima di ogni attesa
+        create.disabled = true;
+        try {
+          const exs = [];
+          for (const item of found) exs.push(item ? await addToLibrary(item) : null);
+          const prefs = (await repo.getSetting('prefs', {})) || {};
+          const s = sessionFromLink(link, exs, prefs.defaultModules ? { modules: sanitizeModules(prefs.defaultModules) } : {});
+          await repo.save(s);
+          const map = { ...((await repo.getSetting(IMPORTS_KEY, {})) || {}), [link.key]: s.id };
+          await repo.setSetting(IMPORTS_KEY, Object.fromEntries(Object.entries(map).slice(-30)));
+          toast('Seduta creata ✓', 'ok');
+          location.replace(viewHref(s)); // "indietro" non riporta alla proposta
+        } catch (e) { toast(errText(e), 'error', 6000); create.disabled = false; }
+      } } }, already ? 'Creala di nuovo' : 'Crea la seduta');
+      actions.append(create);
+    }
+    actions.append(h('a.btn', { href: '#/' }, 'Annulla'));
+    body.append(actions);
+  };
+  await draw();
 }
 
 // ---------- pubblicazione ----------

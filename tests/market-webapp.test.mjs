@@ -24,8 +24,11 @@ function fakeServices(users) {
   };
   const all = {};
   const props = {};
+  const cache = {};
   return {
     all,
+    cache,
+    CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
     DriveApp: {
       createFolder: (n) => { const f = mkFolder(n); all[f.id] = f; return f; },
       getFolderById: (id) => { if (!all[id]) throw new Error('no'); return all[id]; },
@@ -148,4 +151,36 @@ test('mi piace: numeri pubblici, email private, ordine e pulizia quando il gesto
   assert.equal(post({ action: 'delete', token: 'tokL', id: a }).ok, true);
   const likesFile = Object.values(ctx.all)[0].files.find((f) => f.name === 'mipiace.json');
   assert.deepEqual(JSON.parse(likesFile.content), [], 'i mi piace dell\'esercizio eliminato spariscono');
+});
+
+test('versione leggera per gli agenti: senza immagini né disegno, elenco in cache rinnovata a ogni scrittura', () => {
+  const { get, post, ctx } = load({ ...USERS, tokB: { email: 'bruno@gmail.com', name: 'Bruno' } });
+  const a = post({ action: 'publish', token: 'tokA', exercise: { ...EX, name: 'Primo' } }).id;
+  const light = get({ action: 'list', thumbs: '0' });
+  assert.equal(light.total, 1);
+  assert.equal('thumb' in light.items[0], false);
+  assert.equal(light.items[0].name, 'Primo');
+  assert.equal(get({ action: 'list' }).items[0].thumb, EX.drawing.thumb, 'l\'app riceve ancora le miniature');
+  const cat = Object.values(ctx.all)[0].files.find((f) => f.name === 'catalogo.json');
+  assert.equal(JSON.parse(cat.content)[0].thumb, EX.drawing.thumb, 'il catalogo salvato non cambia');
+  // seconda lettura uguale: dalla cache (anche se il file cambiasse sotto)
+  const keys = Object.keys(ctx.cache).filter((k) => k.startsWith('l|'));
+  assert.equal(keys.length, 1);
+  assert.deepEqual(get({ action: 'list', thumbs: '0' }), light);
+  // un "mi piace", una pubblicazione o un'eliminazione rinnovano l'elenco
+  post({ action: 'like', token: 'tokB', id: a, like: true });
+  assert.equal(get({ action: 'list', thumbs: '0' }).items[0].likes, 1);
+  const b = post({ action: 'publish', token: 'tokA', exercise: { ...EX, name: 'Secondo' } }).id;
+  assert.equal(get({ action: 'list', thumbs: '0' }).total, 2);
+  post({ action: 'delete', token: 'tokL', id: b });
+  assert.equal(get({ action: 'list', thumbs: '0' }).total, 1);
+  // ricerca lunghissima: niente cache ma risposta giusta
+  assert.equal(get({ action: 'list', thumbs: '0', q: 'x'.repeat(400) }).total, 0);
+  // esercizio senza disegno
+  const one = get({ action: 'get', id: a, drawing: '0' });
+  assert.equal(one.ok, true);
+  assert.equal('drawing' in one.item.exercise, false);
+  assert.equal(one.item.exercise.name, 'Primo');
+  assert.equal(one.likes, 1);
+  assert.equal(get({ action: 'get', id: a }).item.exercise.drawing.items.length, 1);
 });

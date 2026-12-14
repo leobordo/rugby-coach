@@ -152,6 +152,36 @@ function marketQuery(entries, params, counts) {
 }
 
 /**
+ * Versione leggera per gli agenti (?thumbs=0 nell'elenco, ?drawing=0 nell'esercizio): senza immagini né disegno,
+ * che a un agente non servono e pesano molto. Restituisce copie: il catalogo non si tocca.
+ */
+function marketWithoutThumbs(items) {
+  return (items || []).map(function (e) {
+    var copy = {};
+    for (var k in e) if (Object.prototype.hasOwnProperty.call(e, k) && k !== 'thumb') copy[k] = e[k];
+    return copy;
+  });
+}
+function marketWithoutDrawing(item) {
+  var copy = {};
+  for (var k in item) if (Object.prototype.hasOwnProperty.call(item, k)) copy[k] = item[k];
+  var ex = {};
+  for (var j in item.exercise || {}) if (Object.prototype.hasOwnProperty.call(item.exercise, j) && j !== 'drawing') ex[j] = item.exercise[j];
+  copy.exercise = ex;
+  return copy;
+}
+
+/**
+ * Chiave della cache per un elenco leggero (?thumbs=0): cambia a ogni scrittura (gen) e con i filtri.
+ * null se la ricerca è troppo lunga per una chiave (si risponde senza cache).
+ */
+function marketListCacheKey(gen, params) {
+  params = params || {};
+  var key = ['l', gen, marketNorm(params.q).trim(), params.cat || '', params.offset || '', params.limit || '', params.sort || ''].join('|');
+  return key.length <= 240 ? key : null;
+}
+
+/**
  * Verifica il token Google dell'allenatore.
  * fetchJson(url, headers) -> { status, body } è iniettato (UrlFetchApp in produzione, finto nei test).
  * Ritorna { ok: true, email, name } oppure { ok: false, error }.
