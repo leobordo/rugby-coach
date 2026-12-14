@@ -4,6 +4,7 @@
 // - market vuoto → A pubblica (anteprima e regole, accesso Google nel tocco) → B (senza Google) lo vede, cerca, filtra,
 //   apre, guarda l'azione, aggiunge alla libreria una sola volta e lo usa in un allenamento;
 // - A (non gestore) non vede "Elimina dal market"; il gestore elimina e l'esercizio sparisce;
+// - link "Apri in Rugby Coach" di un agente: proposta, seduta creata solo col tocco, una volta sola;
 // - offline: messaggio chiaro e nessuna chiamata; nomi con HTML restano testo.
 // Uso: node tests/e2e-market.mjs
 import { spawn, execSync } from 'node:child_process';
@@ -318,6 +319,46 @@ try {
   await Bm.getByRole('button', { name: '+ Dalla libreria' }).first().click();
   await Bm.locator('dialog[open] .pick-item', { hasText: 'Passaggio a tre' }).click();
   await waitUntil(async () => (await Bm.getByLabel('Nome esercizio 1').inputValue()) === 'Passaggio a tre', 'esercizio del market usato in un allenamento');
+
+  // ---------------- seduta proposta da un agente: link "Apri in Rugby Coach" ----------------
+  console.log('• link di un agente: proposta con autori e minuti, la seduta si crea solo col tocco, una volta sola');
+  const tackle = fm.catalog.find((e) => e.name === 'Placcaggio sicuro');
+  const imp = `#/importa?data=2026-12-16&cat=U12&luogo=Campo%202&e=${pub.id}:15&e=${tackle.id}:20&e=mx-sparito:10&e=Partita%20a%20tema:25`;
+  const exBefore = (await idbAll(Bm, 'exercises')).length;
+  await Bm.goto(BASE + imp); await ready(Bm);
+  await Bm.getByRole('heading', { name: 'Seduta proposta' }).waitFor({ timeout: 15000 });
+  await Bm.locator('.import-list li', { hasText: 'Placcaggio sicuro' }).waitFor({ timeout: 15000 });
+  const sessBefore = (await idbAll(Bm, 'sessions')).length; // (l'allenamento di prima si è salvato uscendo)
+  const rowsText = await Bm.locator('.import-list li').allInnerTexts();
+  assert.equal(rowsText.length, 4);
+  assert.ok(rowsText[0].includes('Passaggio a tre') && rowsText[0].includes('di Anna') && rowsText[0].includes('15 min'), rowsText[0]);
+  assert.ok(rowsText[2].includes('non trovato'), 'esercizio sparito segnalato');
+  assert.ok(rowsText[3].includes('Partita a tema') && rowsText[3].includes('25 min'));
+  await Bm.getByText('60 min').waitFor();
+  assert.equal(/\bnull\b/.test(await Bm.locator('.import-body').innerText()), false, 'nessun "null" scritto nella pagina');
+  assert.equal((await idbAll(Bm, 'sessions')).length, sessBefore, 'niente seduta prima del tocco');
+  await shot(Bm, '83b-telefono-seduta-proposta'); await scan(Bm, 'seduta proposta');
+  assert.deepEqual(await small(Bm), [], 'pulsanti di almeno 44 px');
+  assert.equal(await hscroll(Bm), false);
+  await Bm.getByRole('button', { name: 'Crea la seduta' }).click();
+  await Bm.waitForURL(/#\/seduta\/[^/]+$/, { timeout: 15000 });
+  const created = (await idbAll(Bm, 'sessions')).filter((x) => x.date === '2026-12-16');
+  assert.equal(created.length, 1);
+  assert.deepEqual(created[0].categories, ['U12']);
+  assert.equal(created[0].location, 'Campo 2');
+  assert.deepEqual(created[0].planItems.map((x) => [x.name, x.durationMin]), [['Passaggio a tre', 15], ['Placcaggio sicuro', 20], ['Partita a tema', 25]]);
+  const exAfter = await idbAll(Bm, 'exercises');
+  assert.equal(exAfter.length, exBefore + 1, 'il placcaggio entra in libreria, il passaggio c\'era già');
+  assert.equal(exAfter.find((e) => e.market && e.market.id === tackle.id).market.author, tackle.author);
+  // stesso link di nuovo: avviso e niente doppioni per sbaglio
+  await Bm.goto(BASE + '#/'); await ready(Bm);
+  await Bm.goto(BASE + imp); await ready(Bm);
+  await Bm.getByText('Hai già creato questa seduta').waitFor({ timeout: 15000 });
+  await Bm.getByRole('link', { name: 'Apri' }).click();
+  await Bm.waitForURL(new RegExp('#/seduta/' + created[0].id + '$'));
+  // link senza esercizi
+  await Bm.goto(BASE + '#/importa?data=2026-12-16'); await ready(Bm);
+  await Bm.getByText('Questo link non contiene esercizi').waitFor({ timeout: 10000 });
 
   // ---------------- gestore elimina ----------------
   console.log('• il gestore elimina dal market: sparisce per tutti');

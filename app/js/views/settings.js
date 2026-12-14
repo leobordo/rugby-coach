@@ -10,7 +10,7 @@ import { groupsCard } from './groups.js';
 import { marketAdminButton } from './market.js';
 import { MUSE_ACTIVATION_MESSAGE, copyText, museOpenUrl } from '../agent.js';
 
-export const APP_VERSION = '1.12.1';
+export const APP_VERSION = '1.13.0';
 
 const folderUrl = (f) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(f.folderId);
 
@@ -166,7 +166,7 @@ function agentCard() {
     fallback.hidden = copied;
     if (copied) {
       status.textContent = opened
-        ? 'Messaggio copiato. In Muse incollalo e invialo: basta questa volta. Se te lo chiede, collega Google Drive con lo stesso account usato qui.'
+        ? 'Messaggio copiato. In Muse incollalo e invialo: basta questa volta.'
         : 'Messaggio copiato. Tocca “Apri Muse”, incollalo e invialo: basta questa volta.';
       toast('Messaggio copiato: incollalo in Muse.', 'ok', 6000);
     } else {
@@ -179,7 +179,7 @@ function agentCard() {
     }
   } } }, '✨ Attiva agente Muse');
   return h('section.card#agente-Muse', h('h2', 'Agente Muse'),
-    h('p', 'Prepara Muse una volta sola: potrà comporre le sedute con gli esercizi del market, citando gli autori, e salvarti la scheda solo dopo il tuo ok.'),
+    h('p', 'Prepara Muse una volta sola: potrà comporre le sedute con gli esercizi del market, citando gli autori. Ti manda un link "Apri in Rugby Coach": lo tocchi, controlli e la seduta si crea qui.'),
     h('p.hint', 'Tocca il pulsante, incolla in Muse il messaggio copiato e invialo. Poi potrai chiedere con una frase normale, per esempio: “Fammi la seduta U12 di martedì su difesa e salita, 90 minuti, 14 giocatori, usando gli esercizi del market”.'),
     h('div.btn-row', btn, openLink),
     status,

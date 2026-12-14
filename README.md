@@ -16,10 +16,18 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Coach groups**: create a group (e.g. "U12 squad"), invite other coaches with a link, and share drills, plans, sessions, matches and the squad list. Invites can be closed, members removed, and changes from other coaches show up with their name. When a teammate adds a drill or a plan, the others get a short notice in the app.
 - **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap and like the ones they enjoy, and the most liked drills are shown first. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
 - **Share** any sheet or the drill library as a Word document through the phone's share sheet (WhatsApp, email, Drive…), even without Drive connected.
-- **Muse agent setup**: **Settings › Agente Muse** copies a one-time activation message and opens Muse. After pasting and sending it once, the coach can ask in plain language for a session composed from market drills, with authors credited and saving only after approval.
+- **Muse agent setup**: **Settings › Agente Muse** copies a one-time activation message and opens Muse. After pasting and sending it once, the coach can ask in plain language for a session composed from market drills, with authors credited. The agent hands the session over with an "Apri in Rugby Coach" link: the app shows it and creates it only after the coach's tap. Works with other assistants too ([`llms.txt`](app/llms.txt)).
 - **Designed for phones and for non-technical coaches**: big buttons, plain language, advanced options tucked away. It also adapts to tablets and desktops, where pages sit in a single centred column aligned with the top bar.
 
 ## What's new
+
+**1.13.0** — sessions from an AI agent, free for everyone
+- Muse (or any other assistant: ChatGPT, Gemini, Claude…) no longer needs access to the coach's Google Drive. It reads the public drill market and hands the session over with an **"Apri in Rugby Coach"** link.
+- Tapping the link opens **Seduta proposta**: drills with authors and minutes, total duration, and **Crea la seduta**. Only then is the session created and the market drills added to the coach's library with their author. Drills no longer in the market are skipped, and the same link does not create the session twice by mistake.
+- Everything in the link is treated as untrusted: valid dates, known age groups, well-formed market ids, short names, 1–240 minutes, at most 15 drills.
+- New **`llms.txt`** guide for agents (market address, fields, link format). The activation message is simpler and points to it.
+- Market server: light versions for agents (`thumbs=0` on the list, `drawing=0` on a drill) without pictures, and the light list is cached for 10 minutes. **Server update recommended** (paste the new `market/core.gs` and `market/Code.gs`, new version, same URL); until then agents still work, with heavier answers.
+- The AI runs on each coach's own assistant, so the app keeps costing nothing however many coaches use it.
 
 **1.12.1** — easier on phones
 - Tactic Board: the field turns to whichever direction makes it biggest (vertical on a phone held upright); a stray "null" under the field is gone.

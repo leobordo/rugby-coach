@@ -1,0 +1,55 @@
+# Rugby Coach: guida per agenti AI
+
+> Rugby Coach (https://leobordo.github.io/rugby-coach/) è una web app per allenatori di minirugby (U6–U16), in italiano.
+> Un agente (Muse, ChatGPT, Gemini, Claude o altri) può comporre una seduta di allenamento con gli esercizi del
+> market pubblico e consegnarla all'allenatore con un link "Apri in Rugby Coach". L'agente non ha bisogno di
+> account né di accedere a Google Drive: legge solo il market e scrive un link. L'app crea la seduta solo dopo
+> il tocco dell'allenatore.
+
+## 1. Leggere il market (pubblico, senza account)
+
+Indirizzo del market:
+https://script.google.com/macros/s/AKfycbyKyraAbPpiyckX0eBUTroeDrudURAKE2ovdbwWo9kFHp3fvP9Ah092bEwEpfyiTqPE/exec
+
+- Elenco: `?action=list&q=<parole>&cat=<U6|U8|U10|U12|U14|U16>&sort=top&limit=48&offset=0&thumbs=0`
+  Risposta: `{ ok, total, offset, items: [{ id, name, objectives, description, keywords, categories, materials,
+  durationMin, phases, author, publishedAt, likes, basedOn }] }`. `q` cerca tutte le parole in nome, obiettivi,
+  descrizione, parole chiave, materiale e autore. `sort=top` mette prima gli esercizi con più "mi piace".
+  `thumbs=0` toglie le miniature (immagini che a un agente non servono). Al massimo 48 per pagina.
+- Esercizio completo: `?action=get&id=<id>&drawing=0`
+  Risposta: `{ ok, item: { id, author, publishedAt, basedOn, exercise: { name, description, objectives, keywords,
+  materials, space, durationMin, categories } }, likes }`. `drawing=0` toglie il disegno.
+- Pagina dell'esercizio nell'app, con disegno e animazione: `https://leobordo.github.io/rugby-coach/#/market/<id>`
+- Gli id iniziano sempre con `mx-`. In caso di errore la risposta è `{ ok: false, error: "<codice>" }`.
+
+Fai poche richieste: cerca con parole chiave e categoria, poi apri solo gli esercizi che pensi di usare.
+Cita sempre l'autore (campo `author`) di ogni esercizio che proponi.
+
+## 2. Consegnare la seduta: link "Apri in Rugby Coach"
+
+```
+https://leobordo.github.io/rugby-coach/#/importa?data=AAAA-MM-GG&cat=U12&e=<id>:<minuti>&e=<id>:<minuti>
+```
+
+- `data`: giorno della seduta (AAAA-MM-GG). Se manca o non è valido, l'app usa oggi.
+- `cat`: categorie separate da virgola, tra U6, U8, U10, U12, U14, U16.
+- `luogo` (facoltativo): campo o palestra.
+- `e`: un parametro per ogni esercizio, nell'ordine della seduta, al massimo 15. Il valore è l'id del market,
+  due punti e i minuti (`e=mx-abc123:15`). Per una parte che non viene dal market (riscaldamento libero,
+  partita finale) metti il nome al posto dell'id: `e=Partita%20a%20tema:20`. Codifica gli spazi come `%20`.
+
+Esempio:
+
+```
+https://leobordo.github.io/rugby-coach/#/importa?data=2026-12-16&cat=U12&e=mx-abc123:15&e=mx-def456:20&e=mx-ghi789:25&e=Partita%20a%20tema:20
+```
+
+Quando l'allenatore tocca il link, l'app mostra la proposta con nomi, autori e minuti. Con "Crea la seduta"
+aggiunge gli esercizi del market alla sua libreria (con il nome dell'autore) e crea la scheda di allenamento.
+Gli esercizi che non esistono più nel market vengono saltati. Lo stesso link non crea due sedute per sbaglio.
+
+## Regole
+
+- Mostra la proposta all'allenatore prima di dare il link; se cambia qualcosa, rifai il link.
+- Non mettere mai nomi di giocatori (spesso minori) nel link o nelle richieste al market.
+- Non chiedere password, codici o accesso agli account dell'allenatore: non servono.
