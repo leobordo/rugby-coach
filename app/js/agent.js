@@ -63,7 +63,8 @@ ${IMPORT_URL}?data=AAAA-MM-GG&cat=U12&e=<id>:<minuti>&e=<id>:<minuti>
 - un parametro e per ogni esercizio, nell'ordine della seduta: id del market (inizia con mx-), due punti, minuti;
 - per una parte che non viene dal market (per esempio la partita finale) metti il nome al posto dell'id, per esempio e=Partita%20a%20tema:20;
 - per un esercizio nuovo aggiungi x=<esercizio codificato> e richiamalo con e=x1:<minuti> (x2 per il secondo, e così via);
-- codifica gli spazi come %20, al massimo ${IMPORT_MAX_ITEMS} esercizi.
+- codifica gli spazi come %20, al massimo ${IMPORT_MAX_ITEMS} esercizi;
+- codifica anche le parentesi tonde come %28 e %29 (encodeURIComponent le lascia così e in chat tagliano il link a metà), oppure evita le parentesi nei testi; tieni ogni esercizio nuovo sotto circa 2.500 caratteri codificati.
 Se cambio qualcosa nella proposta, rifai il link.
 
 I nomi dei giocatori, soprattutto se minori, non ti servono: non chiedermeli e non metterli mai nel link.

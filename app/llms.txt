@@ -112,6 +112,12 @@ Formato: un parametro `x` per ogni esercizio nuovo (al massimo 5), con un oggett
 `encodeURIComponent` (al massimo 30.000 caratteri). Nella seduta lo richiami con `e=x1:<minuti>` (il primo `x`),
 `e=x2:<minuti>` (il secondo) e così via, nell'ordine che vuoi tra gli esercizi del market.
 
+Attenzione alle parentesi tonde: `encodeURIComponent` non le codifica, e in un link in chat la prima `)`
+taglia l'indirizzo a metà, così l'app riceve un esercizio troncato e dice che non si legge. Codifica
+anche le parentesi come `%28` e `%29`, oppure evita le parentesi nei testi (passi numerati "1. ... 2. ...").
+Tieni inoltre ogni esercizio nuovo compatto, sotto circa 2.500 caratteri codificati: descrizione breve,
+id corti, coordinate intere, poche fasi. Link più lunghi sono fragili in chat e sul telefono.
+
 ```
 {
   "name": "Passaggio in corsa 3 contro 1",
