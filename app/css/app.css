@@ -885,3 +885,9 @@ details.optional[open] > summary::before { content: "▾"; }
 .import-list li { margin: 8px 0; overflow-wrap: anywhere; }
 .import-list .market-by { color: #555; }
 .import-missing { color: #7a3e00; font-style: italic; }
+.badge.agent { background: #ede7f6; color: #4527a0; border: 1px solid #9575cd; margin-left: 6px; }
+.import-new { padding: 6px 0 12px; border-bottom: 1px solid #ddd; }
+.import-new .read-text { margin: 6px 0; white-space: pre-wrap; }
+.import-drawing { margin: 8px 0; max-width: 520px; }
+.import-drawing img { width: 100%; height: auto; }
+.to-try { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

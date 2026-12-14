@@ -21,6 +21,13 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 
 ## What's new
 
+**1.14.0** — the agent can write new drills
+- When nothing in the market fits, Muse (or another assistant) first adapts a market drill (space, numbers or one rule changed, crediting the original) and only then writes a new one. The guide tells it to copy the style of the most liked drills for that age group, follow the coach's rules for the category (asking for them if unknown) and check safety, space for the players, no long queues and one clear goal.
+- New drills travel in the same **"Apri in Rugby Coach"** link, in the app's own format: texts plus the Tactic Board drawing in metres (players, cones, run and pass arrows, phases). The agent never sends pictures: the app draws the thumbnail and the animation itself.
+- **Seduta proposta** shows the drawing and rules of each new drill before anything is saved. A link with only new drills (no session) opens **Esercizio proposto** and adds them to the library.
+- New drills enter the library marked **"Da provare"** (to try). After trying one on the pitch, **✓ Provato: funziona** removes the mark; publishing to the market stays the coach's choice.
+- Everything in the link is untrusted: same limits as the market, drawings cleaned like any imported drawing, at most 5 new drills per link.
+
 **1.13.0** — sessions from an AI agent, free for everyone
 - Muse (or any other assistant: ChatGPT, Gemini, Claude…) no longer needs access to the coach's Google Drive. It reads the public drill market and hands the session over with an **"Apri in Rugby Coach"** link.
 - Tapping the link opens **Seduta proposta**: drills with authors and minutes, total duration, and **Crea la seduta**. Only then is the session created and the market drills added to the coach's library with their author. Drills no longer in the market are skipped, and the same link does not create the session twice by mistake.

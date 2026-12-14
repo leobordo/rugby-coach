@@ -114,6 +114,12 @@ app/
   usa `addToLibrary` per ogni esercizio del market e `agent.sessionFromLink` per la scheda. L'impronta del link
   (`key`) è ricordata nell'impostazione locale `agentImports` (ultime 30) per non creare due sedute uguali.
   `app/llms.txt` è la guida per agenti (indirizzo del market, campi, formato del link).
+- **Esercizi nuovi dall'agente** (v1.14.0): parametro `x` (JSON, al massimo 5, 30.000 caratteri ciascuno) letto da
+  `agent.parseDrill` con i limiti del market e `normalizeBoard`/`prunePhases` per il disegno (miniatura e GIF tolte:
+  le rifà `withImages` in `views/market.js`, come per il market). Nella seduta si richiamano con `e=x1:<min>`; senza
+  `e` né `data` il link è "solo libreria" (`mode: 'library'`). `agent.exerciseFromDrill` crea l'esercizio con
+  `agent: { toTry, basedOn, at }`: badge "Da provare" in libreria e nella lettura, dove "✓ Provato: funziona" mette
+  `toTry = false`. Il campo `agent` non va nel market (`publishPayload` invia solo i campi dell'esercizio).
 - **Niente esempi precaricati** (v1.10.0): `seed.js` è diventato un dato di prova dei test (`tests/sample-data.mjs`).
   `repo.removeUntouchedExamples` (una volta, `meta.examplesRemoved`) toglie dal dispositivo gli elementi con
   `example === true` (mai modificati: toccarli mette `example = false`) e registra una tombstone alla data fissa degli

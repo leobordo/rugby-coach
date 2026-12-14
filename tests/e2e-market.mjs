@@ -356,6 +356,52 @@ try {
   await Bm.getByText('Hai già creato questa seduta').waitFor({ timeout: 15000 });
   await Bm.getByRole('link', { name: 'Apri' }).click();
   await Bm.waitForURL(new RegExp('#/seduta/' + created[0].id + '$'));
+  // esercizio nuovo scritto dall'agente, dentro una seduta e da solo per la libreria
+  console.log('• esercizio nuovo dell\'agente: disegno visibile prima, in libreria "Da provare" con miniatura e animazione');
+  const NEW = { name: 'Passaggio in corsa 3 contro 1', description: 'Tre attaccanti contro un difensore. Passare prima del contatto.', objectives: 'Passare al libero',
+    keywords: ['passaggio'], materials: '4 coni', space: '15×10 m', durationMin: 12, categories: ['U10'],
+    drawing: { field: { type: 'grid', length: 15, width: 10 }, items: [
+      { id: 'a1', type: 'player', team: 'A', label: '1', x: 1, y: 3 }, { id: 'a2', type: 'player', team: 'A', label: '2', x: 1, y: 6 },
+      { id: 'b1', type: 'player', team: 'B', label: '1', x: 9, y: 5 }, { id: 'p1', type: 'ball', x: 1.5, y: 3 },
+      { id: 'l1', type: 'line', style: 'run', points: [[1, 3], [6, 3]] }, { id: 'l2', type: 'line', style: 'pass', points: [[6, 3], [6, 6]] }],
+    phases: [{ pos: { a1: [6, 3], a2: [6, 6], p1: [6.5, 3] } }, { pos: { a2: [13, 6], p1: [13.5, 6] } }] } };
+  const xs = encodeURIComponent(JSON.stringify(NEW));
+  await Bm.goto(BASE + `#/importa?data=2026-12-18&cat=U10&e=${tackle.id}:10&e=x1:15&e=Partita:20&x=${xs}`); await ready(Bm);
+  await Bm.locator('.import-new').waitFor({ timeout: 15000 });
+  assert.ok((await Bm.locator('.import-new').innerText()).includes('Nuovo · da provare'));
+  await Bm.locator('.import-new img.market-board').waitFor();
+  await Bm.getByText('45 min').waitFor();
+  assert.equal(/\bnull\b/.test(await Bm.locator('.import-body').innerText()), false);
+  await shot(Bm, '83c-telefono-esercizio-nuovo'); await scan(Bm, 'esercizio nuovo');
+  assert.deepEqual(await small(Bm), [], 'pulsanti di almeno 44 px');
+  assert.equal(await hscroll(Bm), false);
+  await Bm.getByRole('button', { name: 'Crea la seduta' }).click();
+  await Bm.waitForURL(/#\/seduta\/[^/]+$/, { timeout: 30000 });
+  const mine = (await idbAll(Bm, 'exercises')).filter((e) => e.name === NEW.name);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].agent.toTry, true);
+  assert.ok(/^data:image\/png/.test(mine[0].drawing.thumb) && /^data:image\/gif/.test(mine[0].drawing.anim), 'miniatura e animazione preparate dall\'app');
+  const s18 = (await idbAll(Bm, 'sessions')).find((x) => x.date === '2026-12-18');
+  assert.deepEqual(s18.planItems.map((p) => [p.name, p.durationMin, p.exerciseId === mine[0].id]), [['Placcaggio sicuro', 10, false], [NEW.name, 15, true], ['Partita', 20, false]]);
+  await Bm.goto(BASE + '#/libreria'); await ready(Bm);
+  await Bm.locator('.ex-card', { hasText: NEW.name }).locator('.badge.agent', { hasText: 'Da provare' }).waitFor({ timeout: 10000 });
+  await Bm.goto(BASE + '#/esercizio/' + mine[0].id); await ready(Bm);
+  await Bm.getByRole('button', { name: '✓ Provato: funziona' }).click();
+  await Bm.getByText('Provato ✓').waitFor();
+  await waitUntil(async () => (await idbAll(Bm, 'exercises')).find((e) => e.id === mine[0].id).agent.toTry === false, 'provato');
+  // solo libreria
+  const solo = encodeURIComponent(JSON.stringify({ ...NEW, name: 'Gioco della coda U6', categories: ['U6'], drawing: undefined }));
+  await Bm.goto(BASE + '#/importa?x=' + solo); await ready(Bm);
+  await Bm.getByRole('heading', { name: 'Esercizio proposto' }).waitFor({ timeout: 15000 });
+  await Bm.getByText('Senza disegno').waitFor();
+  await Bm.getByRole('button', { name: 'Aggiungi alla libreria' }).click();
+  await Bm.waitForURL(/#\/esercizio\/[^/]+$/, { timeout: 15000 });
+  await Bm.getByRole('heading', { name: 'Gioco della coda U6' }).waitFor();
+  await Bm.goto(BASE + '#/'); await ready(Bm);
+  await Bm.goto(BASE + '#/importa?x=' + solo); await ready(Bm);
+  await Bm.getByText('Già nella tua libreria').waitFor({ timeout: 15000 });
+  await Bm.goto(BASE + '#/importa?x=rotto'); await ready(Bm);
+  await Bm.getByText('L\'esercizio nel link non si legge').waitFor({ timeout: 10000 });
   // link senza esercizi
   await Bm.goto(BASE + '#/importa?data=2026-12-16'); await ready(Bm);
   await Bm.getByText('Questo link non contiene esercizi').waitFor({ timeout: 10000 });

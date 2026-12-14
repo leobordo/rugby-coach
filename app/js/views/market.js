@@ -5,7 +5,7 @@ import { h, clear, toast, confirmDialog, modal, debounce } from '../ui.js';
 import * as repo from '../repo.js';
 import * as sync from '../app-sync.js';
 import { CATEGORIES, formatDateIT, sanitizeModules } from '../model.js';
-import { parseSessionLink, sessionFromLink } from '../agent.js';
+import { parseSessionLink, sessionFromLink, exerciseFromDrill } from '../agent.js';
 import { normalizeBoard, phaseCount } from '../board/model.js';
 import { renderSVG, exportSize } from '../board/render.js';
 import { createMarketClient, MarketError, findImported, toLocalExercise, publishPayload, cleanText, isUnchangedCopy, MARKET_SORTS, MARKET_ID_RE } from '../market.js';
@@ -275,18 +275,24 @@ export async function addToLibrary(item) {
   const existing = findImported(await repo.list('exercise'), item.id);
   if (existing) return existing;
   const local = toLocalExercise(item);
-  if (local.drawing && local.drawing.items.length) {
-    try {
-      const ed = await import('../board/editor.js');
-      if (!local.drawing.thumb) local.drawing.thumb = await ed.boardThumbnail(local.drawing);
-      if (phaseCount(local.drawing) > 1) {
-        const bytes = await ed.boardAnimation(local.drawing);
-        if (bytes) local.drawing.anim = (await import('../board/gif.js')).bytesToDataUrl(bytes);
-      }
-    } catch (e) { console.warn('Immagine dell\'esercizio dal market', e); }
-  } else local.drawing = null;
+  await withImages(local);
   await repo.save(local);
   return local;
+}
+
+// Miniatura e animazione dell'esercizio (come dopo "✓ Salva" nella Tactic Board); senza disegno: null
+async function withImages(ex) {
+  if (ex.drawing && ex.drawing.items.length) {
+    try {
+      const ed = await import('../board/editor.js');
+      if (!ex.drawing.thumb) ex.drawing.thumb = await ed.boardThumbnail(ex.drawing);
+      if (phaseCount(ex.drawing) > 1) {
+        const bytes = await ed.boardAnimation(ex.drawing);
+        if (bytes) ex.drawing.anim = (await import('../board/gif.js')).bytesToDataUrl(bytes);
+      }
+    } catch (e) { console.warn('Immagine dell\'esercizio', e); }
+  } else ex.drawing = null;
+  return ex;
 }
 
 // ---------- seduta proposta da un agente (link "Apri in Rugby Coach": #/importa?data=&cat=&e=<id>:<min>) ----------
@@ -294,15 +300,19 @@ export async function addToLibrary(item) {
 const IMPORTS_KEY = 'agentImports';
 export async function importView(root, params, query) {
   const link = parseSessionLink(query);
-  root.append(pageHeader('Seduta proposta', { back: '#/', sub: 'Controlla gli esercizi, poi tocca "Crea la seduta".' }));
+  const lib = link.mode === 'library';
+  const n = link.items.length;
+  root.append(pageHeader(lib ? (n === 1 ? 'Esercizio proposto' : 'Esercizi proposti') : 'Seduta proposta', { back: lib ? '#/libreria' : '#/',
+    sub: lib ? 'Controlla il disegno e le regole, poi tocca "Aggiungi alla libreria".' : 'Controlla gli esercizi, poi tocca "Crea la seduta".' }));
   const body = h('div.read-body.import-body');
   root.append(body);
-  if (!link.items.length) {
-    body.append(h('div.banner.warn', h('p', 'Questo link non contiene esercizi. Chiedi all\'agente di rifarlo.'), h('a.btn', { href: '#/' }, 'Torna alle schede')));
+  if (!n) {
+    body.append(h('div.banner.warn', h('p', link.badDrills ? 'L\'esercizio nel link non si legge. Chiedi all\'agente di rifarlo.' : 'Questo link non contiene esercizi. Chiedi all\'agente di rifarlo.'),
+      h('a.btn', { href: '#/' }, 'Torna alle schede')));
     return;
   }
   const done = ((await repo.getSetting(IMPORTS_KEY, {})) || {})[link.key];
-  const already = done ? await repo.get('session', done) : null;
+  const already = done ? await repo.get(lib ? 'exercise' : 'session', done) : null;
   const needsMarket = link.items.some((it) => it.marketId);
   if (needsMarket && !marketEnabled()) {
     body.append(h('p.empty', 'Il market non è disponibile in questa versione dell\'app.'));
@@ -323,44 +333,78 @@ export async function importView(root, params, query) {
       return;
     }
     clear(body);
-    const facts = [['Giorno', formatDateIT(link.date)], ['Categorie', link.categories.join(' · ')], ['Luogo', link.location]].filter(([, v]) => v);
+    const facts = lib ? [] : [['Giorno', formatDateIT(link.date)], ['Categorie', link.categories.join(' · ')], ['Luogo', link.location]].filter(([, v]) => v);
     let total = 0;
+    const shown = new Set(); // un esercizio nuovo usato due volte si mostra per intero una volta sola
     const rows = link.items.map((it, i) => {
       const item = found[i];
       if (it.marketId && !item) { return h('li.import-missing', 'Esercizio non trovato nel market: verrà saltato'); }
       const min = it.durationMin ?? (item ? item.exercise.durationMin : null);
       if (min) total += min;
-      return h('li', h('strong', item ? item.exercise.name : it.name),
-        item ? h('span.market-by', ' di ' + item.author) : h('span.market-by', ' (senza esercizio del market)'),
-        min ? h('span', ` · ${min} min`) : null);
+      const d = it.drill !== undefined ? link.drills[it.drill] : null;
+      const head = [h('strong', item ? item.exercise.name : it.name),
+        item ? h('span.market-by', ' di ' + item.author) : d ? h('span.badge.agent', 'Nuovo · da provare') : h('span.market-by', ' (senza esercizio del market)'),
+        min && !lib ? h('span', ` · ${min} min`) : null];
+      if (!d || shown.has(it.drill)) return h('li', ...head.filter(Boolean));
+      shown.add(it.drill);
+      const info = [d.categories.join(' · '), d.durationMin ? d.durationMin + ' min' : '', d.space, d.materials].filter(Boolean).join(' · ');
+      return h('li.import-new', ...head.filter(Boolean),
+        ...[info ? h('p.hint', info) : null,
+          d.drawing ? h('figure.read-drawing.import-drawing', boardImage(d.drawing, 'Disegno: ' + d.name),
+            phaseCount(d.drawing) > 1 ? h('figcaption', `${phaseCount(d.drawing)} fasi: l'animazione la prepara l'app`) : null) : h('p.hint', 'Senza disegno: puoi farlo dopo nella Tactic Board.'),
+          d.description ? h('p.read-text', d.description) : null,
+          d.objectives ? h('p.read-text', h('strong', 'Obiettivi: '), d.objectives) : null,
+          d.basedOn ? h('p.hint', 'Variante di un ', h('a', { href: '#/market/' + encodeURIComponent(d.basedOn) }, 'esercizio del market')) : null].filter(Boolean));
     });
+    const anyNew = link.items.some((it) => it.drill !== undefined);
     // (append del DOM scriverebbe "null": si tolgono le parti vuote)
-    body.append(...[h('dl.read-facts', facts.map(([k, v]) => h('div', h('dt', k), h('dd', v)))),
+    body.append(...[facts.length ? h('dl.read-facts', facts.map(([k, v]) => h('div', h('dt', k), h('dd', v)))) : null,
       h('ol.import-list', rows),
-      total ? h('p', 'Durata totale: ', h('strong', total + ' min')) : null,
+      total && !lib ? h('p', 'Durata totale: ', h('strong', total + ' min')) : null,
       link.skipped ? h('p.hint', `Il link aveva troppi esercizi: ${link.skipped} non sono stati letti.`) : null,
-      needsMarket ? h('p.hint', 'Gli esercizi del market vanno anche nella tua libreria, con il nome dell\'autore.') : null].filter(Boolean));
+      link.badDrills ? h('p.hint', link.badDrills === 1 ? 'Un esercizio nuovo non si legge e viene saltato.' : `${link.badDrills} esercizi nuovi non si leggono e vengono saltati.`) : null,
+      needsMarket ? h('p.hint', 'Gli esercizi del market vanno anche nella tua libreria, con il nome dell\'autore.') : null,
+      anyNew ? h('p.hint', 'Gli esercizi nuovi li ha scritti l\'agente: entrano in libreria come "Da provare". Provali in campo prima di pubblicarli.') : null].filter(Boolean));
     const actions = h('div.page-actions.market-actions');
-    if (already) actions.append(h('span.badge.market.big-badge', 'Hai già creato questa seduta'), h('a.btn.primary.big', { href: viewHref(already) }, 'Apri'));
+    if (already) actions.append(h('span.badge.market.big-badge', lib ? 'Già nella tua libreria' : 'Hai già creato questa seduta'), h('a.btn.primary.big', { href: viewHref(already) }, 'Apri'));
     if (found.some(Boolean) || link.items.some((it) => !it.marketId)) {
+      const label = lib ? (already ? 'Aggiungilo di nuovo' : 'Aggiungi alla libreria') : already ? 'Creala di nuovo' : 'Crea la seduta';
       const create = h(already ? 'button.btn' : 'button.btn.primary.big', { type: 'button', on: { click: async () => {
         sync.renewInGesture(); // accesso a Drive scaduto: si rinnova nel tocco, prima di ogni attesa
         create.disabled = true;
         try {
+          const made = new Map(); // esercizio nuovo → copia in libreria (una sola anche se usato due volte)
           const exs = [];
-          for (const item of found) exs.push(item ? await addToLibrary(item) : null);
-          const prefs = (await repo.getSetting('prefs', {})) || {};
-          const s = sessionFromLink(link, exs, prefs.defaultModules ? { modules: sanitizeModules(prefs.defaultModules) } : {});
-          await repo.save(s);
-          const map = { ...((await repo.getSetting(IMPORTS_KEY, {})) || {}), [link.key]: s.id };
+          for (let i = 0; i < link.items.length; i++) {
+            const it = link.items[i];
+            if (found[i]) { exs.push(await addToLibrary(found[i])); continue; }
+            if (it.drill === undefined) { exs.push(null); continue; }
+            if (!made.has(it.drill)) {
+              const ex = exerciseFromDrill(link.drills[it.drill]);
+              await withImages(ex);
+              await repo.save(ex);
+              made.set(it.drill, ex);
+            }
+            exs.push(made.get(it.drill));
+          }
+          let target;
+          if (lib) {
+            target = [...made.values()][0];
+            toast(made.size === 1 ? `"${target.name}" è nella tua libreria.` : `${made.size} esercizi nella tua libreria.`, 'ok');
+          } else {
+            const prefs = (await repo.getSetting('prefs', {})) || {};
+            target = sessionFromLink(link, exs, prefs.defaultModules ? { modules: sanitizeModules(prefs.defaultModules) } : {});
+            await repo.save(target);
+            toast('Seduta creata ✓', 'ok');
+          }
+          const map = { ...((await repo.getSetting(IMPORTS_KEY, {})) || {}), [link.key]: target.id };
           await repo.setSetting(IMPORTS_KEY, Object.fromEntries(Object.entries(map).slice(-30)));
-          toast('Seduta creata ✓', 'ok');
-          location.replace(viewHref(s)); // "indietro" non riporta alla proposta
+          location.replace(lib && made.size > 1 ? '#/libreria' : viewHref(target)); // "indietro" non riporta alla proposta
         } catch (e) { toast(errText(e), 'error', 6000); create.disabled = false; }
-      } } }, already ? 'Creala di nuovo' : 'Crea la seduta');
+      } } }, label);
       actions.append(create);
     }
-    actions.append(h('a.btn', { href: '#/' }, 'Annulla'));
+    actions.append(h('a.btn', { href: lib ? '#/libreria' : '#/' }, 'Annulla'));
     body.append(actions);
   };
   await draw();

@@ -3,8 +3,9 @@
 // Da quel momento il suo Muse conosce la procedura e le richieste possono essere frasi normali.
 // L'agente non scrive su Drive: consegna la seduta con un link "Apri in Rugby Coach" (#/importa?...),
 // che l'app legge qui (parseSessionLink) e trasforma in una scheda solo dopo il tocco dell'allenatore.
-import { CATEGORIES, newSession, newPlanItem, newObservation, planItemFromExercise, observationFromPlanItem, syncReviewRows, todayISO } from './model.js';
+import { CATEGORIES, newSession, newPlanItem, newObservation, newExercise, planItemFromExercise, observationFromPlanItem, syncReviewRows, todayISO, nowISO } from './model.js';
 import { MARKET_ID_RE, cleanText } from './market.js';
+import { normalizeBoard, prunePhases } from './board/model.js';
 
 export const MUSE_URL = 'https://muse.ai';
 export const MUSE_ANDROID_PACKAGE = 'com.facebook.aura';
@@ -12,6 +13,8 @@ export const MARKET_ITEM_URL = 'https://leobordo.github.io/rugby-coach/#/market/
 export const IMPORT_URL = 'https://leobordo.github.io/rugby-coach/#/importa';
 export const AGENT_GUIDE_URL = 'https://leobordo.github.io/rugby-coach/llms.txt';
 export const IMPORT_MAX_ITEMS = 15;
+export const IMPORT_MAX_DRILLS = 5; // esercizi nuovi (parametro x) in un link
+export const DRILL_MAX_CHARS = 30000; // testo di un esercizio nuovo, disegno compreso
 
 // Indirizzo da aprire: su Android l'app Muse direttamente (se non è installata, il sito);
 // altrove il sito, che sul telefono apre l'app quando è installata.
@@ -40,7 +43,10 @@ La seduta segue sempre questo ordine:
 1. almeno un esercizio di manualità o passaggi (si può saltare solo se il tema della seduta è proprio manualità o passaggi);
 2. due o tre esercizi sul tema specifico, dal più semplice al più difficile (meno spazio, più giocatori, più opposizione, più decisioni);
 3. un esercizio finale globale vicino alla partita, oppure la partita direttamente.
-Per ogni esercizio dopo il primo scrivi in mezza riga cosa cambia rispetto a quello prima. La somma dei minuti deve corrispondere alla durata chiesta. Se nel market manca un passaggio della progressione, dimmelo e proponi un'alternativa invece di riempire con un esercizio qualsiasi.
+Per ogni esercizio dopo il primo scrivi in mezza riga cosa cambia rispetto a quello prima. La somma dei minuti deve corrispondere alla durata chiesta. Se nel market manca un passaggio della progressione, non riempirlo con un esercizio qualsiasi: prima prova una variante di un esercizio del market (spazio, numeri o una regola cambiati, citando l'originale); solo se non c'è niente di vicino creane uno nuovo, dicendomi chiaramente che è nuovo.
+
+ESERCIZI NUOVI
+Segui la sezione 3 della guida (${AGENT_GUIDE_URL}): imita lo stile degli esercizi più apprezzati del market per quella categoria, rispetta le regole della categoria riassunte nella guida (se io te ne do di diverse valgono le mie), controlla sicurezza, spazio per il numero di giocatori, niente file lunghe di attesa e un obiettivo chiaro. Scrivilo nel formato dell'app, con il disegno in metri (giocatori, coni, frecce di corsa e passaggio, fasi): la miniatura e l'animazione le prepara l'app. Va in libreria come "Da provare". Se ti chiedo solo un esercizio, senza seduta, dammi il link ${IMPORT_URL}?x=<esercizio>.
 
 COME MOSTRARMI LA PROPOSTA
 Mostrami la proposta completa prima di scrivere qualsiasi cosa. Per ogni esercizio, in modo che lo riconosca subito:
@@ -56,6 +62,7 @@ ${IMPORT_URL}?data=AAAA-MM-GG&cat=U12&e=<id>:<minuti>&e=<id>:<minuti>
 - data: giorno della seduta; cat: categorie separate da virgola (U6, U8, U10, U12, U14, U16);
 - un parametro e per ogni esercizio, nell'ordine della seduta: id del market (inizia con mx-), due punti, minuti;
 - per una parte che non viene dal market (per esempio la partita finale) metti il nome al posto dell'id, per esempio e=Partita%20a%20tema:20;
+- per un esercizio nuovo aggiungi x=<esercizio codificato> e richiamalo con e=x1:<minuti> (x2 per il secondo, e così via);
 - codifica gli spazi come %20, al massimo ${IMPORT_MAX_ITEMS} esercizi.
 Se cambio qualcosa nella proposta, rifai il link.
 
@@ -72,6 +79,48 @@ function validDate(v) {
   const d = new Date(v + 'T12:00:00Z');
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? null : v;
 }
+// Esercizio nuovo scritto dall'agente (parametro x, JSON): stessi campi e limiti del market, disegno nel formato
+// della Tactic Board ripulito da normalizeBoard (miniatura e animazione le rifà l'app). null se non è utilizzabile.
+const DRILL_LIMITS = { name: 120, description: 4000, objectives: 2000, keyword: 40, keywords: 20, materials: 500, space: 200 };
+export function parseDrill(raw) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > DRILL_MAX_CHARS) return null;
+  let o;
+  try { o = JSON.parse(raw); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const name = cleanText(o.name, DRILL_LIMITS.name);
+  if (!name) return null;
+  const kw = Array.isArray(o.keywords) ? o.keywords : typeof o.keywords === 'string' ? o.keywords.split(',') : [];
+  const cats = (Array.isArray(o.categories) ? o.categories : typeof o.categories === 'string' ? o.categories.split(/[\s,;]+/) : [])
+    .map((c) => String(c).toUpperCase()).filter((c, i, a) => CATEGORIES.includes(c) && a.indexOf(c) === i);
+  const dur = Number(o.durationMin);
+  let drawing = null;
+  if (o.drawing && typeof o.drawing === 'object' && !Array.isArray(o.drawing)) {
+    const d = prunePhases(normalizeBoard({ ...o.drawing, thumb: null, anim: null }));
+    delete d.anim;
+    if (d.items.length) drawing = d;
+  }
+  const basedOn = typeof o.basedOn === 'string' && MARKET_ID_RE.test(o.basedOn.toLowerCase()) ? o.basedOn.toLowerCase() : null;
+  return {
+    name,
+    description: cleanText(o.description, DRILL_LIMITS.description),
+    objectives: cleanText(o.objectives, DRILL_LIMITS.objectives),
+    keywords: kw.map((k) => cleanText(k, DRILL_LIMITS.keyword)).filter(Boolean).slice(0, DRILL_LIMITS.keywords),
+    materials: cleanText(o.materials, DRILL_LIMITS.materials),
+    space: cleanText(o.space, DRILL_LIMITS.space),
+    durationMin: Number.isInteger(dur) && dur >= 1 && dur <= 240 ? dur : null,
+    categories: cats,
+    drawing,
+    basedOn,
+  };
+}
+
+// Esercizio della libreria da un esercizio nuovo dell'agente: segnato "da provare" finché l'allenatore non lo conferma
+export function exerciseFromDrill(drill, { now = nowISO() } = {}) {
+  const { basedOn, drawing, ...fields } = drill;
+  return newExercise({ ...fields, drawing: drawing ? JSON.parse(JSON.stringify(drawing)) : null, createdAt: now, updatedAt: now,
+    agent: { toTry: true, basedOn: basedOn || null, at: now } });
+}
+
 function parseEntry(raw) {
   const v = cleanText(raw, 200);
   if (!v) return null;
@@ -83,31 +132,44 @@ function parseEntry(raw) {
   const durationMin = min && min <= 240 ? min : null;
   if (!head) return null;
   const id = head.toLowerCase();
+  const nx = /^x([1-9])$/.exec(id);
+  if (nx) return { marketId: null, drill: Number(nx[1]) - 1, name: '', durationMin };
   if (MARKET_ID_RE.test(id)) return { marketId: id, name: '', durationMin };
   return { marketId: null, name: cleanText(head, 120), durationMin };
 }
 
-// params: URLSearchParams dell'indirizzo. Ritorna { date, categories, location, items, skipped, key }.
+// params: URLSearchParams dell'indirizzo. Ritorna { mode, date, categories, location, items, drills, skipped, badDrills, key }.
+// mode 'library': solo esercizi nuovi, senza seduta (niente "e" e niente "data"): si aggiungono alla libreria.
 export function parseSessionLink(params, { today = todayISO() } = {}) {
+  const has = (k) => !!(params && typeof params.has === 'function' && params.has(k));
   const get = (k) => (params && typeof params.get === 'function' ? params.get(k) : null) || '';
   const all = params && typeof params.getAll === 'function' ? params.getAll('e') : [];
-  const parsed = all.map(parseEntry).filter(Boolean);
+  const rawDrills = params && typeof params.getAll === 'function' ? params.getAll('x') : [];
+  const drills = rawDrills.slice(0, IMPORT_MAX_DRILLS).map(parseDrill);
+  const badDrills = drills.filter((d) => !d).length + Math.max(0, rawDrills.length - IMPORT_MAX_DRILLS);
+  let parsed = all.map(parseEntry).filter(Boolean)
+    .filter((it) => it.drill === undefined || drills[it.drill]) // riferimento a un esercizio nuovo che manca o non va
+    .map((it) => (it.drill === undefined ? it : { ...it, name: drills[it.drill].name, durationMin: it.durationMin ?? drills[it.drill].durationMin }));
+  const libraryOnly = !all.length && !has('data');
+  if (!all.length) parsed = drills.map((d, i) => (d ? { marketId: null, drill: i, name: d.name, durationMin: d.durationMin } : null)).filter(Boolean);
   const items = parsed.slice(0, IMPORT_MAX_ITEMS);
   const categories = get('cat').toUpperCase().split(/[\s,;]+/).filter((c, i, a) => CATEGORIES.includes(c) && a.indexOf(c) === i);
   const date = validDate(get('data').trim()) || today;
   const location = cleanText(get('luogo'), 120);
-  // impronta del link, per riconoscere una seduta già creata dallo stesso link
-  const key = JSON.stringify([date, categories, location, items.map((x) => [x.marketId || x.name, x.durationMin])]);
-  return { date, categories, location, items, skipped: parsed.length - items.length, key };
+  // impronta del link, per riconoscere una seduta (o un esercizio) già creata dallo stesso link
+  const key = JSON.stringify([libraryOnly ? 'libreria' : date, categories, location, items.map((x) => [x.marketId || x.name, x.durationMin]),
+    drills.map((d) => (d ? [d.name, d.description.length, d.drawing ? d.drawing.items.length : 0] : null))]);
+  return { mode: libraryOnly && items.length ? 'library' : 'session', date, categories, location, items, drills,
+    skipped: parsed.length - items.length, badDrills, key };
 }
 
 // Crea la seduta dal link già letto. exercises[i]: esercizio della libreria per items[i] (null se non c'è):
-// gli esercizi del market non trovati si saltano, le parti senza id (es. "Partita") diventano righe col solo nome.
+// gli esercizi del market (o nuovi) non trovati si saltano, le parti senza id (es. "Partita") diventano righe col solo nome.
 export function sessionFromLink(link, exercises = [], extra = {}) {
   const planItems = [];
   link.items.forEach((it, i) => {
     const ex = exercises[i];
-    if (it.marketId && !ex) return;
+    if ((it.marketId || it.drill !== undefined) && !ex) return;
     const from = ex ? planItemFromExercise(ex) : { name: it.name };
     planItems.push(newPlanItem({ ...from, durationMin: it.durationMin ?? from.durationMin ?? null }));
   });
