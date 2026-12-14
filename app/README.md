@@ -105,6 +105,12 @@ minuti, e con **Crea la seduta** prepara la scheda e aggiunge gli esercizi alla 
 tuo Google Drive. Funziona anche con altri assistenti (ChatGPT, Gemini, Claude…): basta incollare lo stesso
 messaggio.
 
+Se nel market manca un esercizio adatto, Muse prima prova ad adattarne uno simile e solo dopo ne scrive uno
+nuovo, con il disegno. Nella proposta vedi disegno e regole prima di confermare. Gli esercizi nuovi entrano in
+libreria come **Da provare**: quando l'hai provato in campo e funziona, apri l'esercizio e tocca
+**✓ Provato: funziona**. Puoi anche chiedere a Muse un solo esercizio, senza seduta: il link lo aggiunge alla
+libreria.
+
 Se il telefono non permette di copiare il messaggio, l'app te lo mostra in un riquadro: copialo da lì, tocca
 **Apri Muse**, incollalo e invialo.
 

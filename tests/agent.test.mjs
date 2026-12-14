@@ -1,7 +1,7 @@
 // Attivazione una tantum dell'agente Muse: messaggio completo e copia con ripiego.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MUSE_URL, MUSE_ACTIVATION_MESSAGE, MARKET_ITEM_URL, IMPORT_URL, AGENT_GUIDE_URL, copyText, museOpenUrl, parseSessionLink, sessionFromLink } from '../app/js/agent.js';
+import { MUSE_URL, MUSE_ACTIVATION_MESSAGE, MARKET_ITEM_URL, IMPORT_URL, AGENT_GUIDE_URL, copyText, museOpenUrl, parseSessionLink, sessionFromLink, parseDrill, exerciseFromDrill } from '../app/js/agent.js';
 import fs from 'node:fs';
 
 test('agente Muse: il messaggio di attivazione contiene procedura, collegamenti e regole di sicurezza', () => {
@@ -151,4 +151,81 @@ test('guida per agenti (llms.txt): indirizzo del market e link coerenti con l\'a
   const l = parseSessionLink(new URLSearchParams(example.split('?')[1]));
   assert.equal(l.items.length, 4);
   assert.deepEqual(l.items[3], { marketId: null, name: 'Partita a tema', durationMin: 20 });
+});
+
+const DRILL = {
+  name: 'Passaggio in corsa 3 contro 1', description: 'Regole…', objectives: 'Passare al libero', keywords: ['passaggio', 'sovrannumero'],
+  materials: '4 coni', space: '15×10 m', durationMin: 12, categories: ['u10', 'U12', 'U99'], basedOn: 'MX-abc',
+  drawing: {
+    field: { type: 'grid', length: 15, width: 10 }, thumb: 'data:image/png;base64,AAAA', anim: 'data:image/gif;base64,AAAA',
+    items: [{ id: 'a1', type: 'player', team: 'A', label: '1', x: 1, y: 3 }, { id: 'p1', type: 'ball', x: 1.5, y: 3 },
+      { id: 'l1', type: 'line', style: 'pass', points: [[1, 3], [6, 3]] }, { id: 'zz', type: 'missile', x: 1, y: 1 }],
+    phases: [{ pos: { a1: [6, 3], p1: [6.5, 3], nessuno: [0, 0] } }],
+  },
+};
+
+test('esercizio nuovo dell\'agente: ripulito come i dati del market, disegno della Tactic Board', () => {
+  const d = parseDrill(JSON.stringify(DRILL));
+  assert.equal(d.name, DRILL.name);
+  assert.deepEqual(d.categories, ['U10', 'U12']);
+  assert.equal(d.basedOn, 'mx-abc');
+  assert.equal(d.durationMin, 12);
+  assert.deepEqual(d.drawing.items.map((i) => i.type), ['player', 'ball', 'line'], 'tipi sconosciuti tolti');
+  assert.equal(d.drawing.thumb, null, 'la miniatura la rifà l\'app');
+  assert.equal('anim' in d.drawing, false);
+  assert.deepEqual(d.drawing.phases[0].pos, { a1: [6, 3], p1: [6.5, 3] });
+  // stringhe al posto delle liste, durata fuori misura, disegno vuoto
+  const d2 = parseDrill(JSON.stringify({ name: ' Gioco ', keywords: 'a, b', categories: 'U6 U8', durationMin: 999, drawing: { items: [] } }));
+  assert.deepEqual([d2.name, d2.keywords, d2.categories, d2.durationMin, d2.drawing], ['Gioco', ['a', 'b'], ['U6', 'U8'], null, null]);
+  // non utilizzabili
+  for (const bad of ['', 'non json', '[]', '{"name":""}', JSON.stringify({ name: 'x'.repeat(10), description: 'y'.repeat(40000) })]) assert.equal(parseDrill(bad), null, bad.slice(0, 20));
+  assert.equal(parseDrill(JSON.stringify({ name: 'a'.repeat(500) })).name.length, 120);
+  // in libreria: "da provare", con l'originale
+  const ex = exerciseFromDrill(d, { now: '2026-12-14T10:00:00.000Z' });
+  assert.equal(ex.kind, 'exercise');
+  assert.deepEqual(ex.agent, { toTry: true, basedOn: 'mx-abc', at: '2026-12-14T10:00:00.000Z' });
+  assert.equal('basedOn' in ex, false);
+  assert.notEqual(ex.drawing, d.drawing, 'copia del disegno');
+});
+
+test('link con esercizi nuovi: richiamati con x1, x2 nella seduta oppure solo per la libreria', () => {
+  const x = encodeURIComponent(JSON.stringify(DRILL));
+  const y = encodeURIComponent(JSON.stringify({ name: 'Partitella a tema', durationMin: 20 }));
+  const l = parseSessionLink(new URLSearchParams(`data=2026-12-16&cat=U10&e=mx-a:10&e=x1:15&e=x3:5&e=x2&e=x1:5&x=${x}&x=${y}`));
+  assert.equal(l.mode, 'session');
+  assert.deepEqual(l.items.map((i) => [i.marketId, i.drill, i.name, i.durationMin]), [
+    ['mx-a', undefined, '', 10], [null, 0, DRILL.name, 15], [null, 1, 'Partitella a tema', 20], [null, 0, DRILL.name, 5]]);
+  // la seduta usa la stessa copia in libreria per x1 usato due volte
+  const exA = { id: 'loc-a', name: 'A', durationMin: 10, keywords: [] };
+  const exX = { id: 'loc-x', name: DRILL.name, durationMin: 12, keywords: [] };
+  const exY = { id: 'loc-y', name: 'Partitella a tema', durationMin: 20, keywords: [] };
+  const s = sessionFromLink(l, [exA, exX, exY, exX]);
+  assert.deepEqual(s.planItems.map((p) => [p.exerciseId, p.durationMin]), [['loc-a', 10], ['loc-x', 15], ['loc-y', 20], ['loc-x', 5]]);
+  assert.equal(sessionFromLink(l, [exA, null, exY, null]).planItems.length, 2, 'esercizi nuovi non salvati: saltati');
+  // senza "e": gli esercizi nuovi in ordine; senza "data": solo libreria
+  const lib = parseSessionLink(new URLSearchParams(`x=${x}&x=rotto&x=${y}`));
+  assert.equal(lib.mode, 'library');
+  assert.equal(lib.badDrills, 1);
+  assert.deepEqual(lib.items.map((i) => i.drill), [0, 2]);
+  assert.equal(parseSessionLink(new URLSearchParams(`data=2026-12-16&x=${x}`)).mode, 'session');
+  assert.equal(parseSessionLink(new URLSearchParams('x=rotto')).items.length, 0);
+  // al massimo 5 esercizi nuovi
+  const six = new URLSearchParams(Array.from({ length: 6 }, () => 'x=' + y).join('&'));
+  const l6 = parseSessionLink(six);
+  assert.equal(l6.items.length, 5);
+  assert.equal(l6.badDrills, 1);
+  // impronta diversa se cambia l'esercizio nuovo
+  assert.notEqual(parseSessionLink(new URLSearchParams(`x=${x}`)).key, parseSessionLink(new URLSearchParams(`x=${y}`)).key);
+});
+
+test('guida per agenti: l\'esempio di esercizio nuovo si legge', () => {
+  const guide = fs.readFileSync(new URL('../app/llms.txt', import.meta.url), 'utf8');
+  const json = /```\n(\{\n  "name"[\s\S]*?\n\})\n```/.exec(guide)[1].replace('"basedOn": "mx-…",\n  ', '');
+  const d = parseDrill(json);
+  assert.ok(d, 'esempio valido');
+  assert.equal(d.drawing.items.length, 7);
+  assert.equal(d.drawing.phases.length, 2);
+  assert.ok(guide.includes('e=x1:<minuti>'));
+  assert.ok(MUSE_ACTIVATION_MESSAGE.includes('ESERCIZI NUOVI') && MUSE_ACTIVATION_MESSAGE.includes('Da provare'));
+  assert.ok(MUSE_ACTIVATION_MESSAGE.includes('prima prova una variante'));
 });

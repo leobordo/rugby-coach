@@ -191,6 +191,21 @@ export function planRead(root, { id }) {
 }
 
 // ---------- esercizio della libreria ----------
+// Esercizio scritto da un agente: "Da provare" finché l'allenatore non tocca "Provato: funziona"
+function toTryBox(e) {
+  if (!e.agent) return '';
+  if (!e.agent.toTry) return 'Provato ✓';
+  const box = h('span.to-try', h('span.badge.agent', 'Da provare'), ' ');
+  const btn = h('button.btn.small', { type: 'button', on: { click: async () => {
+    btn.disabled = true;
+    const rec = await repo.get('exercise', e.id);
+    if (rec && rec.agent) { rec.agent = { ...rec.agent, toTry: false }; await repo.save(rec); }
+    clear(box); box.append('Provato ✓');
+  } } }, '✓ Provato: funziona');
+  box.append(btn);
+  return box;
+}
+
 export function exerciseRead(root, { id }) {
   return readPage(root, 'exercise', id, {
     head: (e) => ({ title: e.name || 'Esercizio senza nome', sub: [(e.categories || []).join(' '), toInt(e.durationMin) ? toInt(e.durationMin) + ' min' : ''].filter(Boolean).join(' — ') }),
@@ -200,6 +215,8 @@ export function exerciseRead(root, { id }) {
           facts([['Categorie adatte', (e.categories || []).join(' · ')], ['Durata tipica', toInt(e.durationMin) ? toInt(e.durationMin) + ' min' : ''],
             ['Spazio', e.space], ['Dove si trova', groupBadge(e)],
             ['Dal market', e.market && e.market.id ? 'di ' + String(e.market.author || 'un allenatore').slice(0, 80) : ''],
+            ['Creato dall\'agente', toTryBox(e)],
+            ['Variante di', e.agent && e.agent.basedOn ? h('a', { href: '#/market/' + encodeURIComponent(e.agent.basedOn) }, 'un esercizio del market') : ''],
             ['Nel market', e.marketPublished && e.marketPublished.id ? 'Pubblicato il ' + formatDateIT(String(e.marketPublished.at || '').slice(0, 10)) : '']]),
           field('Descrizione / regole', e.description), field('Obiettivi', e.objectives), field('Parole chiave', e.keywords), field('Materiale', e.materials),
           [e.description, e.objectives, e.keywords, e.materials].some(has) ? null : h('p.read-empty', 'Ancora nessuna descrizione: tocca "✎ Modifica" per completarlo.')),

@@ -3,8 +3,8 @@
 > Rugby Coach (https://leobordo.github.io/rugby-coach/) è una web app per allenatori di minirugby (U6–U16), in italiano.
 > Un agente (Muse, ChatGPT, Gemini, Claude o altri) può comporre una seduta di allenamento con gli esercizi del
 > market pubblico e consegnarla all'allenatore con un link "Apri in Rugby Coach". L'agente non ha bisogno di
-> account né di accedere a Google Drive: legge solo il market e scrive un link. L'app crea la seduta solo dopo
-> il tocco dell'allenatore.
+> account né di accedere a Google Drive: legge solo il market e scrive un link. Se nel market manca qualcosa può
+> proporre un esercizio nuovo nel formato dell'app. L'app crea la seduta solo dopo il tocco dell'allenatore.
 
 ## 1. Leggere il market (pubblico, senza account)
 
@@ -47,6 +47,114 @@ https://leobordo.github.io/rugby-coach/#/importa?data=2026-12-16&cat=U12&e=mx-ab
 Quando l'allenatore tocca il link, l'app mostra la proposta con nomi, autori e minuti. Con "Crea la seduta"
 aggiunge gli esercizi del market alla sua libreria (con il nome dell'autore) e crea la scheda di allenamento.
 Gli esercizi che non esistono più nel market vengono saltati. Lo stesso link non crea due sedute per sbaglio.
+
+## 3. Creare un esercizio nuovo (solo se il market non basta)
+
+Prima cerca bene nel market. Se c'è un esercizio vicino, **preferisci una variante**: stesso esercizio con spazio,
+numero di giocatori o una regola cambiati, e indica l'originale in `basedOn`. Inventa da zero solo se non c'è nulla
+di adatto, e dillo all'allenatore.
+
+Come scriverlo bene:
+- Prima leggi 2 o 3 esercizi del market con più "mi piace" della stessa categoria (`?action=get&id=…&drawing=0`) e
+  imitane stile, misure e lunghezza dei testi.
+- Segui le regole della categoria che ti dà l'allenatore (contatto, placcaggio, numeri, spazi). Se non le conosci,
+  chiedigliele invece di indovinare.
+- Controllo prima di proporlo: è sicuro per l'età? Lo spazio è adatto al numero di giocatori? Tutti si muovono
+  (niente file lunghe di attesa)? L'obiettivo è uno e chiaro? È semplice da spiegare in un minuto? Se un punto non
+  torna, correggi o dillo.
+- Nella descrizione scrivi organizzazione, regole e 2-3 punti da correggere. Niente nomi di giocatori.
+
+### Regole per categoria (Italia, Federazione Italiana Rugby)
+
+Riassunto delle variazioni FIR "Under 8/10/12" (edizione 2024-25, valida anche nel 2025-26) e della guida
+pedagogica FIR Under 6. Possono cambiare a ogni stagione: se l'allenatore ti dà regole diverse, valgono le sue.
+
+| Categoria | In campo | Campo (aree di meta comprese) | Contatto | Mischia / touche |
+|---|---|---|---|---|
+| U6 | 3 contro 3, poi 4 contro 4 | 5×15–22 m, poi 10×17–22 m | lotta e cadute; placcaggio solo da fermo | no |
+| U8 | fino a 6 | 17–20 × 45 m | placcaggio sotto il petto e sopra le ginocchia; mai a spalle, collo, testa | no: calcio libero |
+| U10 | fino a 8 | 30 × 55 m | come U8; bloccare il portatore sì, placcaggio alle gambe sconsigliato | no: calcio libero |
+| U12 | fino a 10 | 40–45 × 55–70 m | come U8 | mischia a 3 senza contesa; rimessa rapida |
+
+In tutte: nel maul la squadra in possesso ha 3 secondi per liberare il pallone. In un esercizio di allenamento
+usa spazi più piccoli e meno giocatori della partita (per esempio 2 contro 1, 3 contro 2, 4 contro 3).
+
+### Principi per esercizi adatti ai bambini
+
+- Un obiettivo per esercizio, al massimo 2-3 punti da correggere; spiegazione di un minuto, meglio con un nome e
+  una piccola storia per i più piccoli (U6-U8).
+- Gioco prima del gesto isolato ("tutto, parte, tutto"): si parte da un gioco, si isola un gesto se serve, si
+  torna al gioco. Gli esercizi senza difensori servono poco: aggiungi una pressione semplice.
+- Si cambia il gioco con vincoli: spazio più stretto o più largo, superiorità numerica per l'attacco (così i
+  bambini riescono), zone di meta, punti bonus per il comportamento che vuoi vedere, limiti su passaggi o calci.
+- Tutti in movimento: gruppi piccoli (4-8), un pallone ogni 2-4 bambini, niente file lunghe; blocchi brevi
+  (7-12 minuti) e pause per bere.
+- Sicurezza prima di tutto: contatto solo dove la categoria lo prevede e in modo graduale; se il gruppo è stanco,
+  meno contatto e più gioco. Se un bambino batte la testa, fuori per quel giorno.
+- Proponi sempre una variante più facile e una più difficile.
+
+### Fonti da consultare
+
+- FIR, Variazioni al Regolamento di gioco Under 8/10/12: https://www.federugby.it/wp-content/uploads/Regolamento-di-gioco-Under-8-10-12-s.s.-24-25-valido-in-s.s.-25-26.pdf
+- FIR, Guida pedagogica Feste del Rugby Under 6: https://rugbyxtutti.federugby.it/images/Festedelrugby-documentiU6/UNDER6_GUIDAPEDAGOGICA_24_25.pdf
+- World Rugby Passport, Coaching Children (giochi, progressioni, attività per fasi): https://passport.world.rugby/coaching/coaching-children/
+- World Rugby Passport, Coaching through games: https://passport.world.rugby/coaching/coaching-children/coaching-children-the-basics/coaching-through-games/
+- England Rugby, Kids First: competizione e giochi: https://www.englandrugby.com/dxdam/76/7657ef20-d4e0-4b0e-b098-f27dd8b5bd59/1%20KidsFirst_CompetitionAndGames.pdf
+  (attenzione: in Inghilterra il contatto parte dagli U9, in Italia no)
+- mobilesport.ch (Ufficio federale dello sport svizzero), schede di giochi di rugby per bambini in italiano: https://www.mobilesport.ch/wp-content/uploads/2017/08/MT_08_Rugby_i.pdf
+- Sportplan, raccolte di giochi per minirugby: https://www.sportplan.net/s/Rugby/minirugby.jsp
+- Rugby Coach Weekly, giochi e idee per allenatori di giovani (in parte a pagamento): https://www.rugbycoachweekly.net/rugby-drills-and-skills/
+
+Usa queste fonti per regole e principi, non per copiare esercizi interi: se un'idea viene da una fonte, citala
+nella descrizione.
+
+Formato: un parametro `x` per ogni esercizio nuovo (al massimo 5), con un oggetto JSON codificato con
+`encodeURIComponent` (al massimo 30.000 caratteri). Nella seduta lo richiami con `e=x1:<minuti>` (il primo `x`),
+`e=x2:<minuti>` (il secondo) e così via, nell'ordine che vuoi tra gli esercizi del market.
+
+```
+{
+  "name": "Passaggio in corsa 3 contro 1",
+  "description": "Organizzazione, regole, punti da correggere…",
+  "objectives": "Passare al compagno libero prima del contatto",
+  "keywords": ["passaggio", "sovrannumero"],
+  "materials": "4 coni, 1 pallone ogni 4 giocatori",
+  "space": "15×10 m",
+  "durationMin": 12,
+  "categories": ["U10", "U12"],
+  "basedOn": "mx-…",
+  "drawing": {
+    "field": { "type": "grid", "length": 15, "width": 10 },
+    "items": [
+      { "id": "c1", "type": "cone", "x": 0, "y": 0 },
+      { "id": "a1", "type": "player", "team": "A", "label": "1", "x": 1, "y": 3 },
+      { "id": "a2", "type": "player", "team": "A", "label": "2", "x": 1, "y": 5 },
+      { "id": "b1", "type": "player", "team": "B", "label": "1", "x": 8, "y": 5 },
+      { "id": "p1", "type": "ball", "x": 1.5, "y": 3 },
+      { "id": "l1", "type": "line", "style": "run", "points": [[1, 3], [6, 3]] },
+      { "id": "l2", "type": "line", "style": "pass", "points": [[6, 3], [6, 5]] }
+    ],
+    "phases": [
+      { "pos": { "a1": [6, 3], "a2": [6, 5], "p1": [6.5, 3] } },
+      { "pos": { "a2": [12, 5], "p1": [12.5, 5] } }
+    ]
+  }
+}
+```
+
+- Coordinate in **metri**: `x` lungo la lunghezza, `y` lungo la larghezza, (0,0) in un angolo.
+  `field.type`: `grid` (area libera), `half` (metà campo) o `full` (campo intero, con `inGoal` in metri).
+- `items`: `player` (`team` "A" rossi o "B" blu, `label` fino a 4 caratteri), `ball`, `cone`, `pole`, `shield`,
+  `text` (`text`), e `line` con `style` `run` (corsa), `pass` (passaggio), `kick` (calcio) o `move`
+  (movimento senza palla) e `points` [[x,y],[x,y]].
+- `phases` (facoltativo, al massimo 7): ogni fase elenca solo le pedine che si spostano (`id` → [x, y]). L'app
+  ne ricava l'animazione. `basedOn`, `drawing` e `phases` si possono omettere.
+- Miniatura e animazione le prepara l'app: non mandare immagini. L'allenatore vede il disegno prima di
+  confermare e lo può ritoccare dopo nella Tactic Board.
+
+Per mettere solo l'esercizio in libreria, senza seduta: `#/importa?x=<JSON>` (senza `e` e senza `data`).
+Gli esercizi nuovi entrano in libreria come **"Da provare"**: è l'allenatore che, dopo averli provati in campo,
+decide se tenerli e se pubblicarli nel market.
 
 ## Regole
 

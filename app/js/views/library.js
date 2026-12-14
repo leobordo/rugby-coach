@@ -46,7 +46,7 @@ export async function libraryView(root, params, query) {
           drawingSrc(e.drawing) ? h('img.ex-thumb', { src: drawingSrc(e.drawing), alt: 'Disegno ' + e.name }) : h('div.ex-thumb.none', 'Nessun disegno'),
           h('strong', e.name || '(senza nome)'),
           h('small', [(e.categories || []).join(' '), e.durationMin ? e.durationMin + ' min' : ''].filter(Boolean).join(' · ') || ' ')),
-        h('div.ex-foot', e.market ? h('span.badge.market', 'Dal market') : null, e.marketPublished ? h('span.badge.market', 'Pubblicato') : null, groupBadge(e),
+        h('div.ex-foot', e.market ? h('span.badge.market', 'Dal market') : null, e.agent && e.agent.toTry ? h('span.badge.agent', 'Da provare') : null, e.marketPublished ? h('span.badge.market', 'Pubblicato') : null, groupBadge(e),
           moreMenu(recordMenuItems(e, { title: e.name || 'Esercizio senza nome', onDuplicated: () => render(), onDeleted: () => render() }), { label: '⋯' }))));
     }
   }
