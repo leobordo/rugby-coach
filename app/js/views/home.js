@@ -3,7 +3,7 @@
 import { h, clear } from '../ui.js';
 import * as repo from '../repo.js';
 import * as sync from '../app-sync.js';
-import { visibleCategories, inMyCategories, sanitizeModules, newSession, newMatch, newPlan, formatDateIT, sessionCategories, normalizeUnder, totalDuration, ordinalRoman } from '../model.js';
+import { visibleCategories, inMyCategories, sanitizeModules, newSession, newMatch, newPlan, formatDateIT, sessionCategories, normalizeUnder, totalDuration, ordinalRoman, sessionToRate } from '../model.js';
 import { banners } from './banners.js';
 import { moreMenu, openPrepared, scopeFilter, matchScope, newScopeFrom, groupBadge, recordMenuItems, viewHref, editHref, myCategories, hiddenByCategoryHint } from './common.js';
 
@@ -53,7 +53,8 @@ export async function homeView(root, params, query) {
   root.append(scopeBox);
   root.append(h('div.list-toolbar.home-toolbar',
     h('button.btn.primary.big.new-btn', { type: 'button', on: { click: create } }, conf.newLabel),
-    h('details.filters-box', h('summary.btn', { role: 'button' }, '🔍 Cerca'), h('div.filters', search, catSel, dateFilters, sortSel))), listEl);
+    h('details.filters-box', h('summary.btn', { role: 'button' }, '🔍 Cerca'), h('div.filters', search, catSel, dateFilters, sortSel))),
+    conf.kind === 'session' ? h('a.btn.big.ask-link', { href: '#/chiedi' }, '✨ Chiedi a Muse') : '', listEl);
   for (const el of [catSel, sortSel]) el.addEventListener('change', () => { filters.cat = catSel.value; filters.sort = sortSel.value; renderList(); });
   search.addEventListener('input', () => { filters.q = search.value.trim().toLowerCase(); renderList(); });
 
@@ -101,6 +102,7 @@ export async function homeView(root, params, query) {
         all.length ? null : h('p.hint', `Tocca "${conf.newLabel}" per iniziare.`)));
       return;
     }
+    const toRate = conf.kind === 'session' ? sessionToRate(items) : null; // l'ultima seduta fatta, ancora senza voti
     for (const r of items) {
       const gpart = r.kind === 'plan' ? 'plans' : 'sheets';
       const lab = r.groupId && sync.groupById(r.groupId)
@@ -119,12 +121,13 @@ export async function homeView(root, params, query) {
         meta = [r.category, r.season, `${r.sessions.length} allenamenti`].filter(Boolean).join(' · ');
       }
       if (r.conflict && r.kind !== 'plan') title += ' (' + r.conflict + ')';
-      listEl.append(h('article.rec-card',
+      listEl.append(h('article.rec-card' + (r === toRate ? '.to-rate' : ''),
         h('a.rec-main', { href: openHref(r), on: { click: () => { sync.renewInGesture(); } } },
           h('strong.rec-title', title),
           h('span.rec-meta', meta || ' '),
           h('span.rec-badges', r.example ? h('span.badge.example', 'esempio') : null, groupBadge(r), h('span.status-pill.' + lab.cls, { title: lab.title }, lab.text))),
-        moreMenu(recordMenuItems(r, { title, onDuplicated: () => renderList(), onDeleted: () => renderList() }), { label: '⋯' })));
+        moreMenu(recordMenuItems(r, { title, onDuplicated: () => renderList(), onDeleted: () => renderList() }), { label: '⋯' }),
+        r === toRate ? h('a.btn.rate-link', { href: openHref(r) }, 'Com\'è andata? 👍 👌 👎') : null));
     }
   }
   await renderList();

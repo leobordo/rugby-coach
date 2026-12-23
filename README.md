@@ -17,9 +17,15 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap and like the ones they enjoy, and the most liked drills are shown first. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
 - **Share** any sheet or the drill library as a Word document through the phone's share sheet (WhatsApp, email, Drive…), even without Drive connected.
 - **Muse agent setup**: **Settings › Agente Muse** copies a one-time activation message and opens Muse. After pasting and sending it once, the coach can ask in plain language for a session composed from market drills, with authors credited. The agent hands the session over with an "Apri in Rugby Coach" link: the app shows it and creates it only after the coach's tap. Works with other assistants too ([`llms.txt`](app/llms.txt)).
+- **Ratings and "Ask Muse"**: rate each drill after training with one tap; the app writes the next request for the agent from the last sessions, their ratings and the plan's goals.
 - **Designed for phones and for non-technical coaches**: big buttons, plain language, advanced options tucked away. It also adapts to tablets and desktops, where pages sit in a single centred column aligned with the top bar.
 
 ## What's new
+
+**1.15.0** — the app learns from the pitch
+- **Com'è andata?** (how did it go?): open a session held today or earlier and rate each drill with one tap (👍 👌 👎); a second tap removes the rating. The sessions list invites the coach to rate the latest session of the week. Ratings sync like the rest of the sheet and are one per drill, shared by the group; when two coaches rate at the same time their ratings are merged instead of creating a conflict copy. Duplicated sessions start unrated and the Word document does not change.
+- **✨ Chiedi a Muse** (ask Muse): category, theme, minutes and players; the app writes the request with the last 5 sessions of that age group, their ratings and the goals of the current plan. Squad, notes, observations, reviews, places and opponents are never included. The coach reads and edits the text before copying it, and it works with any assistant.
+- The agent guide now covers **U14** (FIR rules) and **U16** (World Rugby U19 scrum limits; the agent must ask the coach about tackle height and lineouts instead of guessing).
 
 **1.14.0** — the agent can write new drills
 - When nothing in the market fits, Muse (or another assistant) first adapts a market drill (space, numbers or one rule changed, crediting the original) and only then writes a new one. The guide tells it to copy the style of the most liked drills for that age group, follow the coach's rules for the category (asking for them if unknown) and check safety, space for the players, no long queues and one clear goal.

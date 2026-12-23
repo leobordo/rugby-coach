@@ -271,6 +271,29 @@ try {
   await B.locator('.remote-banner').getByRole('button', { name: 'Aggiorna' }).click();
   await waitUntil(async () => (await B.getByLabel('Luogo (facoltativo)').inputValue()) === 'Campo di Anna', 'B vede il luogo di Anna');
 
+  // ---------------- "Com'è andata?": due allenatori votano insieme ----------------
+  console.log('• A e B, senza rete, votano due esercizi diversi della stessa seduta: i voti si uniscono, nessuna copia');
+  await A.goto(BASE + '#/seduta/' + aSession + '/foglio'); await ready(A);
+  await A.getByRole('button', { name: '+ Aggiungi esercizio' }).click();
+  await A.getByLabel('Nome esercizio 2').fill('Secondo esercizio'); await settle(A, 700);
+  for (const P of [A, B]) {
+    await P.goto(BASE + '#/seduta/' + aSession); await ready(P);
+    await waitUntil(async () => (await P.locator('.rate-row').count()) === 2, P.label + ': due esercizi da votare');
+  }
+  await settle(A, 4000); // le versioni sono allineate prima di togliere la rete
+  await A.context().setOffline(true); await B.context().setOffline(true);
+  await A.locator('.rate-row').nth(0).getByRole('button', { name: 'Bene' }).click(); await settle(A, 300);
+  await B.locator('.rate-row').nth(1).getByRole('button', { name: 'Non ha funzionato' }).click(); await settle(B, 300);
+  // la rete torna prima ad A e poi a B. (Due invii nello stesso istante restano un limite di Drive: controllo della
+  // versione e scrittura sono due richieste separate, per ogni modifica e non solo per i voti.)
+  await A.context().setOffline(false);
+  await waitUntil(() => [...fd.files.values()].some((f) => !f.trashed && typeof f.content === 'string' && /"rating":\s*"good"/.test(f.content)), 'voto di A nel gruppo');
+  await B.context().setOffline(false);
+  for (const P of [A, B]) {
+    await waitUntil(() => has(P, 'sessions', (s) => s.id === aSession && s.planItems[0].rating === 'good' && s.planItems[1].rating === 'bad'), P.label + ': voti uniti');
+    assert.equal(await has(P, 'sessions', (s) => !!s.conflict), false, P.label + ': nessuna copia in conflitto');
+  }
+
   // ---------------- B elimina un elemento del gruppo ----------------
   console.log('• B elimina la scheda di Anna: sparisce ad A e C, il Word va nel cestino, "eliminato da Bruno"');
   await B.goto(BASE + '#/'); await ready(B);

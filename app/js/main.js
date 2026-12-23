@@ -9,6 +9,7 @@ import { matchView } from './views/match.js';
 import { planView } from './views/plan.js';
 import { libraryView, exerciseView } from './views/library.js';
 import { marketView, marketItemView, importView } from './views/market.js';
+import { askView } from './views/ask.js';
 import { rosterView } from './views/roster.js';
 import { settingsView, onboardingView } from './views/settings.js';
 import { docView } from './views/docs.js';
@@ -28,6 +29,7 @@ const routes = [
   [/^\/libreria$/, (r, m, q) => libraryView(r, {}, q), 'libreria'],
   [/^\/market$/, (r, m, q) => marketView(r, {}, q), 'libreria'],
   [/^\/importa$/, (r, m, q) => importView(r, {}, q), 'home'],
+  [/^\/chiedi$/, (r) => askView(r), 'home'],
   [/^\/market\/([^/]+)$/, (r, m) => marketItemView(r, { id: decodeURIComponent(m[1]) }), 'libreria'],
   [/^\/esercizio\/([^/]+)\/modifica$/, (r, m, q) => exerciseView(r, { id: m[1] }, q), 'libreria'],
   [/^\/esercizio\/([^/]+)$/, (r, m) => exerciseRead(r, { id: m[1] }), 'libreria'],

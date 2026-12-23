@@ -111,6 +111,20 @@ libreria come **Da provare**: quando l'hai provato in campo e funziona, apri l'e
 **✓ Provato: funziona**. Puoi anche chiedere a Muse un solo esercizio, senza seduta: il link lo aggiunge alla
 libreria.
 
+### Com'è andata?
+
+Dopo l'allenamento apri la seduta: sotto ogni esercizio tocca **👍 Bene**, **👌 Così così** o **👎 Non ha funzionato**.
+Un secondo tocco toglie il voto. Nell'elenco degli allenamenti l'ultima seduta della settimana ancora senza voti
+mostra **Com'è andata?**. In un gruppo il voto è uno solo per esercizio e lo vedono tutti gli allenatori.
+Il 👍 a un esercizio **Da provare** toglie anche quel segno. I voti non compaiono nel documento Word.
+
+### Chiedi a Muse
+
+In **Allenamenti** tocca **✨ Chiedi a Muse**, scegli categoria, tema, minuti e giocatori. L'app scrive la richiesta con
+le ultime 5 sedute di quella categoria, i tuoi voti e gli obiettivi del piano. Rileggi il testo, correggilo se vuoi,
+poi tocca **Copia e apri Muse** e incollalo. Rosa, note, osservazioni e bilancio non vengono messi nella richiesta;
+se hai scritto il nome di un bambino in un obiettivo o nel nome di un esercizio, toglilo prima di copiare.
+
 Se il telefono non permette di copiare il messaggio, l'app te lo mostra in un riquadro: copialo da lì, tocca
 **Apri Muse**, incollalo e invialo.
 

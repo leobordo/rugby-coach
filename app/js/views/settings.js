@@ -10,7 +10,7 @@ import { groupsCard } from './groups.js';
 import { marketAdminButton } from './market.js';
 import { MUSE_ACTIVATION_MESSAGE, copyText, museOpenUrl } from '../agent.js';
 
-export const APP_VERSION = '1.14.0';
+export const APP_VERSION = '1.15.0';
 
 const folderUrl = (f) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(f.folderId);
 

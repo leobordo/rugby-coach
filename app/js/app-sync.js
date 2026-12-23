@@ -4,7 +4,7 @@ import { createSyncEngine, SYNC_STATUS, COLLECTION_ID, buildRemoteIndex, localKe
 import { createDriveClient, DriveAuthError, DriveOfflineError, DriveHttpError, findOrCreateAppFolder, findOrCreateDataFolder, moveRootJson, moveFileQuietly } from './drive.js';
 import { createGoogleAuth, GoogleSignInError, MSG } from './google.js';
 import { buildArtifacts, loadDocx } from './artifacts.js';
-import { SYNCABLE_KINDS, APP_ID, SCHEMA_VERSION, EPOCH, resolveDeletions, parseBackup, buildRecordBackup, decideSheet, conflictCopy, sameRecordContent, isGroupId, scopeOf, recordTitle, authorName } from './model.js';
+import { SYNCABLE_KINDS, APP_ID, SCHEMA_VERSION, EPOCH, resolveDeletions, parseBackup, buildRecordBackup, decideSheet, conflictCopy, sameRecordContent, mergeRatings, isGroupId, scopeOf, recordTitle, authorName } from './model.js';
 import { createGroupsCore, partOfKind, inviteLink as buildInviteLink, pickIds, GroupError, isAccessError, normEmail, GROUP_PARTS, groupArrivals, NOTIFY_KINDS } from './groups.js';
 import { debounce } from './ui.js';
 
@@ -698,6 +698,15 @@ async function applyRemoteSheet(kind, id, x, e, files, folderId) {
   }
   const knownBase = !!(e && e.jsonVersion);
   const d = decideSheet({ local: L, remote: R, localChanged: !!(e && e.status !== SYNC_STATUS.SYNCED), remoteChanged: !knownBase || e.jsonVersion !== v, knownBase, sameContent: L ? sameRecordContent(L, R) : false });
+  if (d === 'conflictRemoteWins' || d === 'conflictLocalWins') {
+    // cambiati solo i voti "Com'è andata?" da entrambe le parti: si uniscono, senza copie
+    const merged = d === 'conflictRemoteWins' ? mergeRatings(R, L) : mergeRatings(L, R);
+    if (merged) {
+      await engine.adopt(kind, id, files, { folderId, jsonVersion: v });
+      await repo.save(merged);
+      return true;
+    }
+  }
   switch (d) {
     case 'insert':
     case 'takeRemote':
@@ -844,6 +853,8 @@ const groupLocal = {
           if (!L || scopeOf(L) !== gid || repo.isOpen(k, R.id) || !b) continue;
           const tL = Date.parse(L.updatedAt) || 0; const tR = Date.parse(R.updatedAt) || 0;
           if (tL > b && tR > b && !sameRecordContent(L, R)) {
+            const merged = tR > tL ? mergeRatings(R, L) : mergeRatings(L, R); // solo voti: si uniscono, senza copie
+            if (merged) { await repo.save({ ...merged, groupId: gid }); continue; }
             const loser = tR > tL ? L : { ...R, groupId: gid };
             await repo.save({ ...conflictCopy(loser), groupId: gid }, { touch: false });
           }

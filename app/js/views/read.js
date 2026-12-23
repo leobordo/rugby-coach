@@ -1,13 +1,13 @@
 // Pagine di sola lettura (allenamento, partita, piano, esercizio): si aprono toccando una scheda.
 // Niente campi da compilare: solo quello che è scritto, con titoli chiari. Si modifica con "✎ Modifica".
 // I testi dell'utente passano sempre da h() (textContent): mai innerHTML.
-import { h, clear } from '../ui.js';
+import { h, clear, toast } from '../ui.js';
 import * as repo from '../repo.js';
 import * as sync from '../app-sync.js';
 import {
   CATEGORIES, MATCH_COLUMNS, OBSERVATION_LEVELS, ERRORS_CORRECTED_LABEL, WORK_TIME_OPTIONS, SOLICITATION_OPTIONS, BLOCK_TYPES,
   formatDateIT, sessionCategories, totalDuration, totalAttendance, matchColumnTotals, reviewRowLabel, normalizeUnder, ordinalRoman,
-  toInt, isBlankValue, isBlankPlanItem, isBlankObservation, isBlankReviewRow, moduleHasData, syncReviewRows,
+  toInt, isBlankValue, isBlankPlanItem, isBlankObservation, isBlankReviewRow, moduleHasData, syncReviewRows, RATINGS, ratingOf, setRating, canRate,
 } from '../model.js';
 import { pageHeader, docActions, moreMenu, recordMenuItems, statusPill, drawingSrc, groupBadge, editHref, listHref, viewHref } from './common.js';
 import { createSheetFromPlan } from './plan.js';
@@ -57,10 +57,42 @@ function readPage(root, kind, id, build) {
   // novità da un altro dispositivo o dal gruppo: la pagina si ridisegna da sola
   let timer = null;
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { if (root.isConnected) draw(); }, 150); };
-  const onChange = (ev) => { const d = ev.detail || {}; if ((d.kind === kind && d.id === id) || (ev.type === 'imported' && d.kind === kind)) later(); };
+  const onChange = (ev) => { const d = ev.detail || {}; if (ev.type === 'saved' && savingRating === d.id) return; if ((d.kind === kind && d.id === id) || (ev.type === 'imported' && d.kind === kind)) later(); };
   const events = ['saved', 'remote-update', 'remote-applied', 'removed', 'imported'];
   for (const e of events) repo.bus.addEventListener(e, onChange);
   return draw().then(() => () => { clearTimeout(timer); for (const e of events) repo.bus.removeEventListener(e, onChange); });
+}
+
+// ---------- "Com'è andata?" ----------
+let savingRating = null; // seduta di cui si sta salvando un voto: i pulsanti sono già aggiornati, la pagina non si ridisegna
+// Tre pulsanti sotto un esercizio: un tocco vota, un secondo tocco toglie il voto
+function ratingRow(s, p) {
+  const row = h('div.rate-row', { role: 'group', 'aria-label': 'Com\'è andata? ' + (p.name || '') });
+  const mark = (value) => btns.forEach((b, i) => { const on = RATINGS[i].value === value; b.classList.toggle('picked', on); b.setAttribute('aria-pressed', String(on)); });
+  const vote = async (value) => {
+    btns.forEach((b) => { b.disabled = true; });
+    try {
+      const rec = await repo.get('session', s.id); // versione più recente: i voti arrivati nel frattempo restano
+      const it = rec && (rec.planItems || []).find((x) => x.id === p.id);
+      if (!it) return;
+      const now = (ratingOf(it) || {}).value === value ? null : value;
+      setRating(it, now);
+      savingRating = s.id;
+      try { await repo.save(rec); } finally { savingRating = null; }
+      mark(now);
+      if (now === 'good' && it.exerciseId) { // "Da provare": provato, e funziona
+        const ex = await repo.get('exercise', it.exerciseId);
+        if (ex && ex.agent && ex.agent.toTry) { ex.agent = { ...ex.agent, toTry: false }; await repo.save(ex); }
+      }
+    } catch (e) {
+      toast('Voto non salvato: ' + e.message, 'error', 6000);
+    } finally { btns.forEach((b) => { b.disabled = false; }); }
+  };
+  const btns = RATINGS.map((r) => h('button.btn.rate-btn', { type: 'button', on: { click: () => { sync.renewInGesture(); vote(r.value); } } },
+    h('span.rate-ico', { 'aria-hidden': 'true' }, r.icon), h('span', r.label)));
+  mark((ratingOf(p) || {}).value);
+  row.append(h('span.rate-title', 'Com\'è andata?'), h('div.rate-btns', btns));
+  return row;
 }
 
 // ---------- allenamento ----------
@@ -92,7 +124,8 @@ const SESSION_BLOCKS = {
         h('div.read-card-text',
           field('Descrizione / regole', p.description), field('Materiale e spazio', p.materialsSpace), field('Obiettivi', p.objectives),
           field('Parole chiave', p.keywords), field('Cosa osservo', p.toObserve)),
-        drawing(p.drawing, p.name))))));
+        drawing(p.drawing, p.name)),
+      canRate(s) ? ratingRow(s, p) : null))));
   },
   attendance(s) {
     const cats = CATEGORIES.filter((c) => s.attendance[c] !== null && s.attendance[c] !== undefined && s.attendance[c] !== '');
