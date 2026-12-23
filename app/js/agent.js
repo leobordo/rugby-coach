@@ -3,7 +3,7 @@
 // Da quel momento il suo Muse conosce la procedura e le richieste possono essere frasi normali.
 // L'agente non scrive su Drive: consegna la seduta con un link "Apri in Rugby Coach" (#/importa?...),
 // che l'app legge qui (parseSessionLink) e trasforma in una scheda solo dopo il tocco dell'allenatore.
-import { CATEGORIES, newSession, newPlanItem, newObservation, newExercise, planItemFromExercise, observationFromPlanItem, syncReviewRows, todayISO, nowISO } from './model.js';
+import { CATEGORIES, newSession, newPlanItem, newObservation, newExercise, planItemFromExercise, observationFromPlanItem, syncReviewRows, todayISO, nowISO, formatDateIT, sessionCategories, ratingOf, toInt } from './model.js';
 import { MARKET_ID_RE, cleanText } from './market.js';
 import { normalizeBoard, prunePhases } from './board/model.js';
 
@@ -37,6 +37,9 @@ PRIMA DI COMPORRE
 - Leggi il market pubblico degli esercizi dell'app, senza bisogno di account. Indirizzo e formato sono spiegati qui: ${AGENT_GUIDE_URL} (se non riesci ad aprirlo, l'indirizzo è marketUrl in app/config.js del repository; in breve: elenco con ?action=list&q=&cat=&thumbs=0, esercizio completo con ?action=get&id=&drawing=0).
 - A parità di adeguatezza preferisci gli esercizi con più "mi piace" (campo likes nell'elenco del market: gli allenatori li hanno apprezzati).
 - Scegli gli esercizi in base a parole chiave, categoria, durata, obiettivi, materiali, spazio e numero di giocatori: scarta quelli che non funzionano con i giocatori attesi, oppure indica come adattarli (per esempio due gruppi in parallelo).
+
+LE MIE ULTIME SEDUTE
+Quando la richiesta arriva dal pulsante "Chiedi a Muse" dell'app contiene le ultime sedute con un voto per esercizio (bene, così così, non ha funzionato). Usali: riprendi ciò che è andato bene con un passo in più, cambia ciò che non ha funzionato, non ripetere la stessa seduta.
 
 PROGRESSIONE OBBLIGATORIA
 La seduta segue sempre questo ordine:
@@ -178,6 +181,63 @@ export function sessionFromLink(link, exercises = [], extra = {}) {
   if (s.modules.includes('observation')) s.observations = s.planItems.filter((p) => p.name).map((p) => newObservation(observationFromPlanItem(p)));
   syncReviewRows(s);
   return s;
+}
+
+// ---------- "Chiedi a Muse" (#/chiedi): richiesta già scritta, con le ultime sedute e i loro voti ----------
+// Entrano SOLO data, nome degli esercizi, minuti, voti e obiettivi del piano. Mai rosa, note, osservazioni, bilancio,
+// luogo o avversari: lì possono esserci nomi di bambini. L'allenatore rilegge e corregge il testo prima di copiarlo.
+export const ASK_SESSIONS = 5;
+export const ASK_GOALS_MAX = 600;
+const oneLine = (v, max) => cleanText(v, 4000).replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Le ultime sedute fatte di una categoria, dalla più recente
+export function recentSessions(sessions, category, today = todayISO()) {
+  return (sessions || [])
+    .filter((s) => s.date && s.date <= today && !s.example && !s.conflict && sessionCategories(s).includes(category))
+    .filter((s) => (s.planItems || []).some((p) => oneLine(p.name, 120)))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    .slice(0, ASK_SESSIONS);
+}
+// Il piano più recente della categoria con almeno un obiettivo scritto
+export function currentPlan(plans, category) {
+  return (plans || [])
+    .filter((p) => p.category === category && !p.example && !p.conflict && (oneLine(p.educationalGoals, 1) || oneLine(p.didacticGoals, 1)))
+    .sort((a, b) => String(b.season || '').localeCompare(String(a.season || '')) || Number(b.term) - Number(a.term)
+      || (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0] || null;
+}
+
+export function buildAskMessage({ category, theme = '', minutes = null, players = null, sessions = [], plans = [], exercises = [], today = todayISO() }) {
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const marketId = (p) => {
+    const ex = byId.get(p.exerciseId);
+    const id = ex && ((ex.market && ex.market.id) || (ex.marketPublished && ex.marketPublished.id));
+    return MARKET_ID_RE.test(String(id || '')) ? id : '';
+  };
+  const itemText = (p) => {
+    const r = ratingOf(p);
+    const extra = [toInt(p.durationMin) ? toInt(p.durationMin) + ' min' : '', marketId(p)].filter(Boolean).join(', ');
+    return `  - ${oneLine(p.name, 120)}${extra ? ` (${extra})` : ''}: ${r ? `${r.icon} ${r.label.toLowerCase()}` : 'senza voto'}`;
+  };
+  const recent = recentSessions(sessions, category, today);
+  const plan = currentPlan(plans, category);
+  const goals = plan ? [['Educativi', plan.educationalGoals], ['Didattici', plan.didacticGoals]]
+    .map(([k, v]) => [k, oneLine(v, ASK_GOALS_MAX)]).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`) : [];
+  const out = ['Preparami una seduta di rugby per Rugby Coach.', '',
+    `Categoria: ${category}`,
+    `Tema: ${oneLine(theme, 200) || (recent.length || goals.length ? 'proponilo tu, in base a quello che trovi qui sotto' : 'chiedimelo')}`,
+    `Durata: ${toInt(minutes) ? toInt(minutes) + ' minuti' : 'chiedimela'}`,
+    `Giocatori attesi: ${toInt(players) || 'chiedimelo'}`];
+  if (recent.length) {
+    out.push('', 'LE ULTIME SEDUTE (dalla più recente, con il mio voto)');
+    for (const s of recent) out.push(`${formatDateIT(s.date)}`, ...s.planItems.filter((p) => oneLine(p.name, 120)).map(itemText));
+    out.push('', 'COME USARLE', '- Riprendi ciò che è andato bene con un passo in più (meno spazio, più opposizione, più decisioni).',
+      '- Cambia o sostituisci ciò che non ha funzionato, e dimmi in mezza riga che cosa hai cambiato.',
+      '- Non ripetere la stessa seduta. Gli esercizi senza voto non sono né buoni né cattivi.');
+  }
+  if (goals.length) out.push('', 'OBIETTIVI DEL PIANO', ...goals);
+  out.push('', `Segui la procedura Rugby Coach Agent, se la conosci già. Altrimenti leggi la guida: ${AGENT_GUIDE_URL}`,
+    'Usa gli esercizi del market citando gli autori. Mostrami prima la proposta e poi un solo link "Apri in Rugby Coach". Non chiedermi nomi di giocatori.');
+  return out.join('\n');
 }
 
 // Copia negli appunti. Ritorna true solo se la copia è riuscita davvero.

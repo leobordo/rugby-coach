@@ -24,7 +24,7 @@ app/
     app-sync.js              collega coda, Drive, login e UI; collegamento in un tocco; ripristino
     ui.js, markdown.js       componenti UI; rendering sicuro del markdown
     board/                   Tactic Board: model.js (sanificazione), render.js (SVG), editor.js
-    views/                   home, read (schede in sola lettura), session, match, plan, library, roster, settings (+ prima schermata), docs
+    views/                   home, read (schede in sola lettura), ask (Chiedi a Muse), session, match, plan, library, roster, settings (+ prima schermata), docs
 ```
 
 ## Dati
@@ -114,6 +114,14 @@ app/
   usa `addToLibrary` per ogni esercizio del market e `agent.sessionFromLink` per la scheda. L'impronta del link
   (`key`) è ricordata nell'impostazione locale `agentImports` (ultime 30) per non creare due sedute uguali.
   `app/llms.txt` è la guida per agenti (indirizzo del market, campi, formato del link).
+- **Voti "Com'è andata?"** (v1.15.0): `planItem.rating` (`good|ok|bad`, assente = nessun voto; niente migrazione), uno per
+  esercizio e condiviso nel gruppo. Si mettono dalla lettura (`ratingRow` in `views/read.js`) solo se `canRate` (data di
+  oggi o passata), sulla versione più recente della scheda; il 👍 toglie anche "Da provare". `sessionToRate` sceglie la
+  seduta da ricordare in home (7 giorni). `duplicateRecord` toglie i voti. Se due versioni in conflitto differiscono SOLO
+  nei voti `mergeRatings` le unisce (Drive personale e gruppi) invece di creare la copia "(conflitto del …)".
+- **"Chiedi a Muse"** (v1.15.0, `#/chiedi`, `views/ask.js` + `agent.buildAskMessage`): richiesta scritta sul dispositivo con
+  le ultime 5 sedute della categoria e gli obiettivi del piano. Entrano solo campi elencati uno per uno (data, nome,
+  minuti, id del market, voto): mai rosa, note, osservazioni, bilancio, luogo o avversari. L'app non invia niente.
 - **Esercizi nuovi dall'agente** (v1.14.0): parametro `x` (JSON, al massimo 5, 30.000 caratteri ciascuno) letto da
   `agent.parseDrill` con i limiti del market e `normalizeBoard`/`prunePhases` per il disegno (miniatura e GIF tolte:
   le rifà `withImages` in `views/market.js`, come per il market). Nella seduta si richiamano con `e=x1:<min>`; senza

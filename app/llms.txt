@@ -76,7 +76,20 @@ pedagogica FIR Under 6. Possono cambiare a ogni stagione: se l'allenatore ti dà
 | U10 | fino a 8 | 30 × 55 m | come U8; bloccare il portatore sì, placcaggio alle gambe sconsigliato | no: calcio libero |
 | U12 | fino a 10 | 40–45 × 55–70 m | come U8 | mischia a 3 senza contesa; rimessa rapida |
 
-In tutte: nel maul la squadra in possesso ha 3 secondi per liberare il pallone. In un esercizio di allenamento
+| U14 maschile | 13 (minimo 10) | larghezza 55–60 m | placcaggio dalla base dello sterno alle caviglie; più in alto è pericoloso | mischia a 6 (3-2-1), solo un passo di assestamento; touche da 2 a 4 giocatori, senza sollevamento |
+
+**U14 maschile**: dalle variazioni FIR "Under 14" (edizione 2024-25, valida nel 2025-26; per il 2026-27 la FIR conferma i
+13 giocatori). Se la mischia è a 5 la formazione è 3-2.
+
+**U16 maschile**: non abbiamo un documento FIR dedicato, quindi non dare per certe le regole. Come limite valgono le
+variazioni Under 19 di World Rugby: in mischia la spinta non supera 1,5 metri e le prime e seconde linee devono essere
+preparate per quel ruolo. Per altezza del placcaggio e touche **chiedi all'allenatore** che regole seguono: non indovinare.
+Se non risponde, proponi esercizi senza sollevamenti e con placcaggio dalla base dello sterno in giù.
+
+**U14, U16 e U18 femminile**: hanno variazioni FIR proprie (link nelle fonti). Se la squadra è femminile o mista,
+controlla lì o chiedi all'allenatore.
+
+In tutte le categorie fino all'U14: nel maul la squadra in possesso ha 3 secondi per liberare il pallone. In un esercizio di allenamento
 usa spazi più piccoli e meno giocatori della partita (per esempio 2 contro 1, 3 contro 2, 4 contro 3).
 
 ### Principi per esercizi adatti ai bambini
@@ -96,6 +109,9 @@ usa spazi più piccoli e meno giocatori della partita (per esempio 2 contro 1, 3
 ### Fonti da consultare
 
 - FIR, Variazioni al Regolamento di gioco Under 8/10/12: https://www.federugby.it/wp-content/uploads/Regolamento-di-gioco-Under-8-10-12-s.s.-24-25-valido-in-s.s.-25-26.pdf
+- FIR, Variazioni al Regolamento di gioco Under 14 maschile: https://www.federugby.it/wp-content/uploads/Regolamento-di-gioco-Under-14-rev_agosto-2025.pdf
+- FIR, Variazioni Under 14, 16 e 18 femminile: https://www.federugby.it/wp-content/uploads/Variazioni-regolamento-di-gioco-Juniores-Femminili-2025-2026.pdf
+- World Rugby, variazioni Under 19 (mischia): https://passport.world.rugby/laws-of-the-game/variations-7s-10s-u19-game-on/under-19/19-scrum/
 - FIR, Guida pedagogica Feste del Rugby Under 6: https://rugbyxtutti.federugby.it/images/Festedelrugby-documentiU6/UNDER6_GUIDAPEDAGOGICA_24_25.pdf
 - World Rugby Passport, Coaching Children (giochi, progressioni, attività per fasi): https://passport.world.rugby/coaching/coaching-children/
 - World Rugby Passport, Coaching through games: https://passport.world.rugby/coaching/coaching-children/coaching-children-the-basics/coaching-through-games/
@@ -161,6 +177,15 @@ id corti, coordinate intere, poche fasi. Link più lunghi sono fragili in chat e
 Per mettere solo l'esercizio in libreria, senza seduta: `#/importa?x=<JSON>` (senza `e` e senza `data`).
 Gli esercizi nuovi entrano in libreria come **"Da provare"**: è l'allenatore che, dopo averli provati in campo,
 decide se tenerli e se pubblicarli nel market.
+
+## Richiesta con le ultime sedute
+
+L'allenatore può mandarti una richiesta scritta dall'app ("Chiedi a Muse") con le ultime sedute della categoria. Ogni
+esercizio ha i minuti, l'id del market se c'è (`mx-…`) e un voto: 👍 bene, 👌 così così, 👎 non ha funzionato.
+- 👍: riprendilo con un passo in più (meno spazio, più opposizione, più decisioni), senza rifarlo uguale.
+- 👌 e 👎: cambialo o sostituiscilo, e di' in mezza riga che cosa hai cambiato.
+- Senza voto: non è né buono né cattivo.
+- Segui gli obiettivi del piano, se ci sono. Se il tema manca, proponilo tu spiegando perché.
 
 ## Regole
 

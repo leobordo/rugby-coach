@@ -424,6 +424,43 @@ export function sessionFromPlanSession(plan, sessionIndex, exercises = [], extra
   return s;
 }
 
+// ---------- "Com'è andata?": un voto per esercizio della seduta (v1.15.0) ----------
+// planItem.rating: 'good' | 'ok' | 'bad'. Senza voto il campo non c'è: le sedute vecchie non cambiano.
+export const RATINGS = [
+  { value: 'good', icon: '👍', label: 'Bene' },
+  { value: 'ok', icon: '👌', label: 'Così così' },
+  { value: 'bad', icon: '👎', label: 'Non ha funzionato' },
+];
+export const RATE_WITHIN_DAYS = 7; // l'elenco invita a votare solo le sedute recenti
+export function ratingOf(item) { return RATINGS.find((r) => r.value === (item && item.rating)) || null; }
+export function setRating(item, value) {
+  if (RATINGS.some((r) => r.value === value)) item.rating = value; else delete item.rating;
+  return item;
+}
+// Si vota una seduta di oggi o passata
+export function canRate(session, today = todayISO()) { return !!(session && session.date && session.date.slice(0, 10) <= today); }
+// L'ultima seduta recente, con almeno un esercizio, ancora senza nessun voto (null se non c'è)
+export function sessionToRate(sessions, today = todayISO()) {
+  const from = new Date(today + 'T12:00:00Z');
+  from.setUTCDate(from.getUTCDate() - RATE_WITHIN_DAYS);
+  const min = from.toISOString().slice(0, 10);
+  return (sessions || [])
+    .filter((s) => canRate(s, today) && s.date >= min && !s.conflict && !s.example)
+    .filter((s) => (s.planItems || []).some((p) => !isBlankPlanItem(p)) && !s.planItems.some(ratingOf))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0] || null;
+}
+// Due versioni della stessa seduta che differiscono SOLO nei voti (due allenatori, o due telefoni, che votano insieme):
+// si uniscono invece di creare una copia "(conflitto del …)". Se lo stesso esercizio ha due voti vale quello di winner.
+// null se cambia anche altro.
+export function mergeRatings(winner, loser) {
+  if (!winner || !loser || winner.kind !== 'session' || loser.kind !== 'session') return null;
+  const bare = (s) => { const { updatedBy, createdBy, ...rest } = s; return { ...rest, planItems: (s.planItems || []).map(({ rating, ...p }) => p) }; };
+  if (!sameRecordContent(bare(winner), bare(loser))) return null;
+  const out = deepClone(winner);
+  out.planItems.forEach((p, i) => { if (!ratingOf(p)) setRating(p, loser.planItems[i].rating); });
+  return out;
+}
+
 // Duplica un record con nuovi id (R2)
 export function duplicateRecord(rec) {
   const c = deepClone(rec);
@@ -432,7 +469,7 @@ export function duplicateRecord(rec) {
   c.createdAt = t; c.updatedAt = t; c.example = false;
   if (c.kind === 'session') {
     const map = new Map();
-    for (const p of c.planItems || []) { const n = uid(); map.set(p.id, n); p.id = n; }
+    for (const p of c.planItems || []) { const n = uid(); map.set(p.id, n); p.id = n; delete p.rating; } // la copia è da fare: niente voti
     for (const o of c.observations || []) { o.id = uid(); if (o.planItemRef) o.planItemRef = map.get(o.planItemRef) || null; }
     for (const r of c.review?.perExercise || []) { r.id = uid(); if (r.ref) r.ref = map.get(r.ref) || null; }
   }

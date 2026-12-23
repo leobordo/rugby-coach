@@ -281,6 +281,7 @@ export async function sessionView(root, { id, tab = 'foglio' }) {
             if (!ex) return;
             if (!isBlankValue({ ...row, id: null, exerciseId: null, planItemRef: null, drawing: row.drawing ? 1 : null }) &&
               !(await confirmDialog(`Sostituire il contenuto della riga con "${ex.name}"?`, { okText: 'Sostituisci' }))) return;
+            if (kind === 'plan') delete row.rating; // esercizio diverso: il voto di prima non vale più
             Object.assign(row, kind === 'plan' ? planItemFromExercise(ex) : observationFromExercise(ex));
             changed(); rerender();
           } } }, '📚 Dalla libreria'),
