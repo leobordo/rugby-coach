@@ -43,6 +43,9 @@ export function debounce(fn, ms) {
 
 // Un messaggio alla volta (il nuovo sostituisce il precedente), breve
 let toastBox = null;
+// Errore imprevisto (bug, browser): frase semplice per l'allenatore; il dettaglio tecnico resta nella console.
+export const UNEXPECTED_ERROR = 'Qualcosa non ha funzionato. Riprova; se succede ancora, chiudi e riapri l\'app.';
+
 export function toast(msg, type = 'info', ms = 2600) {
   if (!toastBox) { toastBox = h('div.toasts', { role: 'status', 'aria-live': 'polite' }); document.body.appendChild(toastBox); }
   clear(toastBox);

@@ -188,7 +188,7 @@ app/
   Ricezione: stesso giro della v1.5 (`runOnce` → `runGroups` dopo la ricezione personale): per ogni gruppo
   `files.get(version)` del manifest e dei 4 file, download solo se cambiati, unione per elemento
   (`repo.mergeRemoteCollection` con ambito = gruppo: mai toccati elementi di altri ambiti), invio con controllo della
-  versione prima del PATCH (`syncPart`), stato "da inviare" per file (`gdirty`). Conflitti sulle schede (stessa scheda
+  versione prima del PATCH (`syncPart`), stato "da inviare" per file (`gdirty`). Drive non ha scritture condizionate: se un altro invia tra il controllo e il PATCH, il suo invio viene sovrascritto, ma al suo giro dopo `mergeCollection` dà `remoteChanged` e lo rimanda (test in `groups.test.mjs`). Conflitti sulle schede (stessa scheda
   cambiata qui e da un altro dopo l'ultima versione vista, `gbase`): vince la più recente, l'altra resta nel gruppo
   come copia "(conflitto del …)"; scheda aperta: unione campo per campo nella pagina, avviso "<nome> ha aggiornato
   questa scheda". Ambito di un elemento: `groupId` (`scopeOf`); `createdBy`/`updatedBy` {email, nome} per "di <nome>".

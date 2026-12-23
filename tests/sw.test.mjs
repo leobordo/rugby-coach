@@ -41,3 +41,18 @@ test('nessuna risorsa da CDN nel codice dell\'app (eccetto script Google e colle
     }
   }
 });
+
+test('il numero di versione è lo stesso in package.json, service worker e Impostazioni', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const sw = /const VERSION = 'rc-v([^']+)'/.exec(fs.readFileSync(path.join(APP, 'sw.js'), 'utf8'))[1];
+  const settings = /export const APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(APP, 'js', 'views', 'settings.js'), 'utf8'))[1];
+  assert.equal(sw, pkg, 'VERSION in app/sw.js (se resta vecchia i telefoni non ricevono l\'aggiornamento)');
+  assert.equal(settings, pkg, 'APP_VERSION in app/js/views/settings.js');
+});
+
+test('gli errori imprevisti si mostrano con una frase semplice, mai con il testo tecnico del browser', async () => {
+  const { UNEXPECTED_ERROR } = await import('../app/js/ui.js');
+  assert.match(UNEXPECTED_ERROR, /^Qualcosa non ha funzionato/);
+  const main = fs.readFileSync(path.join(APP, 'js', 'main.js'), 'utf8');
+  assert.doesNotMatch(main, /'Errore: ' \+/, 'main.js non deve mostrare e.message all\'allenatore');
+});

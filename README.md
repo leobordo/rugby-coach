@@ -22,6 +22,11 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 
 ## What's new
 
+**1.15.1** — small fixes
+- Unexpected errors now show a plain Italian sentence instead of the browser's technical (often English) message; the details stay in the console.
+- A test checks that the version number matches in `package.json`, the service worker and Settings, so phones always get the update.
+- A test covers two coaches of a group saving at the very same moment: the overwritten change comes back on its own at the next round.
+
 **1.15.0** — the app learns from the pitch
 - **Com'è andata?** (how did it go?): open a session held today or earlier and rate each drill with one tap (👍 👌 👎); a second tap removes the rating. The sessions list invites the coach to rate the latest session of the week. Ratings sync like the rest of the sheet and are one per drill, shared by the group; when two coaches rate at the same time their ratings are merged instead of creating a conflict copy. Duplicated sessions start unrated and the Word document does not change.
 - **✨ Chiedi a Muse** (ask Muse): category, theme, minutes and players; the app writes the request with the last 5 sessions of that age group, their ratings and the goals of the current plan. Squad, notes, observations, reviews, places and opponents are never included. The coach reads and edits the text before copying it, and it works with any assistant.

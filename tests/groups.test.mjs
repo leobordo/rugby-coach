@@ -240,3 +240,29 @@ test('avviso ai compagni: esercizi e piani aggiunti da un altro allenatore (non 
   assert.equal(lib2.opts.first, false);
   assert.deepEqual(lib2.news.map((x) => x.name), ['Nuovo di Anna']);
 });
+
+test('due invii nello stesso istante: chi viene sovrascritto rimanda la sua modifica al giro dopo, niente si perde', async () => {
+  const fd = createFakeDrive();
+  const A = coach(fd, 'anna@example.com', 'Anna');
+  const B = coach(fd, 'bruno@example.com', 'Bruno');
+  const gA = await A.core.createGroup({ name: 'Squadra U10', category: 'U10' });
+  const inv = parseInvite(new URL(inviteLink('https://leobordo.github.io/rugby-coach/', gA).replace('#/unisciti?', '?')).searchParams);
+  await B.pick(pickIds(inv));
+  const gB = await B.core.joinGroup(inv);
+  await A.core.syncGroup(gA); await B.core.syncGroup(gB);
+  A.local.put(gA.id, newExercise({ name: 'Esercizio di Anna' }));
+  B.local.put(gB.id, newExercise({ name: 'Esercizio di Bruno' }));
+  // Drive non ha scritture condizionate: B scrive tra il controllo della versione e il PATCH di A
+  const upload = A.drive.uploadFile; let raced = false;
+  A.drive.uploadFile = async (o) => { if (!raced) { raced = true; await B.core.syncGroup(gB); } return upload(o); };
+  await A.core.syncGroup(gA);
+  A.drive.uploadFile = upload;
+  assert.ok(raced);
+  const onDrive = async () => JSON.parse(fd.files.get(gA.files.library).content).items.map((x) => x.name).sort();
+  assert.deepEqual(await onDrive(), ['Esercizio di Anna'], 'per un momento su Drive resta solo l\'invio di A');
+  await B.core.syncGroup(gB); // B vede che su Drive manca il suo esercizio e lo rimanda
+  assert.deepEqual(await onDrive(), ['Esercizio di Anna', 'Esercizio di Bruno']);
+  await A.core.syncGroup(gA);
+  assert.deepEqual(A.local.names(gA.id, 'exercise'), ['Esercizio di Anna', 'Esercizio di Bruno']);
+  assert.deepEqual(B.local.names(gB.id, 'exercise'), ['Esercizio di Anna', 'Esercizio di Bruno']);
+});

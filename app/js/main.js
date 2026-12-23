@@ -1,5 +1,5 @@
 // Avvio dell'app: database, sync, router (hash) e service worker.
-import { h, clear, toast } from './ui.js';
+import { h, clear, toast, UNEXPECTED_ERROR } from './ui.js';
 import * as repo from './repo.js';
 import * as sync from './app-sync.js';
 import { flushAll, setPreparer } from './views/common.js';
@@ -99,7 +99,7 @@ async function route() {
       if (my === navToken) cleanup = res; else if (typeof res === 'function') res();
     } catch (e) {
       console.error(e);
-      container.append(h('div.banner.error', h('p', 'Errore: ' + e.message)));
+      container.append(h('div.banner.error', h('p', UNEXPECTED_ERROR)));
     }
     if (!location.hash.includes('#sez-')) window.scrollTo(0, 0);
     main.focus({ preventScroll: true });
@@ -215,6 +215,7 @@ async function start() {
   window.__rcReady = true;
 }
 
-window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver/.test(e.message)) toast('Errore: ' + e.message, 'error', 6000); });
-window.addEventListener('unhandledrejection', (e) => { const m = e.reason && e.reason.message; if (m) toast('Errore: ' + m, 'error', 6000); });
+// Errori imprevisti: mai il testo tecnico del browser all'allenatore (spesso in inglese); il dettaglio va in console.
+window.addEventListener('error', (e) => { if (e.message && !/ResizeObserver/.test(e.message)) { console.error(e.error || e.message); toast(UNEXPECTED_ERROR, 'error', 6000); } });
+window.addEventListener('unhandledrejection', (e) => { if (e.reason && e.reason.message) { console.error(e.reason); toast(UNEXPECTED_ERROR, 'error', 6000); } });
 start();
