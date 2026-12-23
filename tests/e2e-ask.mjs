@@ -52,6 +52,7 @@ try {
   await p.screenshot({ path: path.join(SHOTS, '90-telefono-invito-voto.png') });
   await p.locator('.rate-link').click();
   await p.waitForURL(new RegExp('#/seduta/' + ids.last));
+  await p.locator('.rate-row').first().waitFor(); // l'indirizzo cambia prima che la pagina sia disegnata
   assert.equal(await p.locator('.rate-row').count(), 3);
   await noOverflow('voti'); await bigEnough('.rate-btn');
   const row = (i) => p.locator('.rate-row').nth(i);
