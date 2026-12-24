@@ -915,3 +915,12 @@ details.optional[open] > summary::before { content: "▾"; }
 }
 @media print { .rate-row { display: none; } }
 @media (max-width: 420px) { .rate-btn { font-size: .82rem; padding: 6px 2px; overflow-wrap: anywhere; } }
+
+/* Coordinatore del club (v1.16.0): sola lettura */
+.badge.readonly { background: #fff8e1; color: #5d4300; border: 1px solid #ffca28; align-self: center; }
+.btn.coord-entry { display: flex; justify-content: center; min-height: 44px; margin: 0 0 12px; font-weight: 700; }
+.coord-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.coord-item { display: flex; flex-direction: column; gap: 2px; min-height: 44px; justify-content: center; padding: 8px 12px; border: 1px solid #d0d7de; border-radius: 10px; text-decoration: none; color: inherit; background: #fff; }
+.coord-item small { color: #555; overflow-wrap: anywhere; }
+.coord-group h3 { margin: 12px 0 6px; }
+.rate-done { margin: 8px 0 0; }

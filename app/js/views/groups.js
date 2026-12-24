@@ -3,9 +3,9 @@
 import { h, clear, toast, confirmDialog, modal } from '../ui.js';
 import * as repo from '../repo.js';
 import * as sync from '../app-sync.js';
-import { visibleCategories, authorName, formatDateIT } from '../model.js';
-import { parseInvite, activeMembers, normEmail, validEmail } from '../groups.js';
-import { pageHeader, myCategories } from './common.js';
+import { visibleCategories, authorName, formatDateIT, sessionCategories, totalAttendance } from '../model.js';
+import { parseInvite, activeMembers, activeCoordinators, normEmail, validEmail } from '../groups.js';
+import { pageHeader, myCategories, viewHref } from './common.js';
 
 const folderUrl = (id) => 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
 const dateIT = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('it-IT') : ''; };
@@ -37,13 +37,15 @@ export function groupsCard(rerender) {
     sec.append(h('ul.group-list', groups.map((g) => h('li', h('a.group-item', { href: '#/gruppo/' + encodeURIComponent(g.id) },
       h('strong', g.name || 'Gruppo'),
       h('small', g.status === 'ok'
-        ? [g.category, `${activeMembers(g.manifest || {}).length} allenatori`, g.role === 'admin' ? 'lo hai creato tu' : ''].filter(Boolean).join(' · ')
+        ? (g.role === 'coordinator' ? [g.category, 'sei il coordinatore · sola lettura'].filter(Boolean).join(' · ')
+          : [g.category, `${activeMembers(g.manifest || {}).length} allenatori`, g.role === 'admin' ? 'lo hai creato tu' : '', activeCoordinators(g.manifest || {}).length ? 'con coordinatore' : ''].filter(Boolean).join(' · '))
         : g.status === 'deleted' ? `Il gruppo è stato eliminato da ${g.manifest && g.manifest.createdBy ? authorName(g.manifest.createdBy) : 'chi lo aveva creato'}`
           : 'Non fai più parte di questo gruppo'),
       g.status === 'ok' && g.role === 'admin' && invitesReminder(g) ? h('small.reminder', 'Tutti dentro? Chiudi gli inviti') : null)))));
   } else {
     sec.append(h('p.hint', 'Non sei ancora in nessun gruppo. Se un collega ti ha mandato un link di invito, aprilo da qui sul telefono.'));
   }
+  if (sync.coordinatedGroups().length) sec.append(h('a.btn.big', { href: '#/coordinamento' }, '👀 Coordinamento: piani e sedute'));
   const btn = h('button.btn.primary.big', { type: 'button', on: { click: () => createGroupDialog(rerender) } }, '+ Crea un gruppo');
   sec.append(btn);
   return sec;
@@ -95,8 +97,10 @@ export async function groupView(root, { id }) {
         h('button.btn.primary', { type: 'button', on: { click: async (ev) => busy(ev.currentTarget, async () => { await sync.forgetGroupLocally(g.id); toast('Gruppo tolto da questo dispositivo.', 'ok'); location.hash = '#/impostazioni'; }) } }, 'Togli dal dispositivo')));
       return;
     }
+    if (g.role === 'coordinator') { coordinatorPage(body, g); return; }
     // invito
     const link = sync.inviteLinkFor(g);
+    const coords = activeCoordinators(m);
     const inv = h('section.card', h('h2', 'Invita allenatori'));
     if (admin && m.invites !== 'closed' && invitesReminder(g)) {
       inv.append(h('div.banner.reminder', h('span', 'Tutti dentro? Chiudi gli inviti: il link non farà entrare nessun altro.'),
@@ -121,7 +125,9 @@ export async function groupView(root, { id }) {
       inv.append(share, field, h('p.hint', 'Lo stesso link serve anche a te sugli altri tuoi dispositivi.'));
     }
     if (admin) {
-      if (m.invites === 'closed') {
+      if (m.invites === 'closed' && coords.length) {
+        inv.append(h('p.hint', 'Il link resta chiuso perché nel gruppo c\'è un coordinatore: così non può aprire la rosa e le schede complete. Invita i colleghi per email, qui sotto.'));
+      } else if (m.invites === 'closed') {
         inv.append(h('button.btn', { type: 'button', on: { click: async (ev) => {
           const b = ev.currentTarget;
           const hasRemoved = (m.removed || []).length > 0;
@@ -148,6 +154,9 @@ export async function groupView(root, { id }) {
         }) } }, 'Invita')));
     }
     body.append(inv);
+    if (admin) body.append(coordinatorCard(g, render));
+    else if (coords.length) body.append(h('section.card', h('h2', 'Coordinatore del club'),
+      h('p', coords.map((x) => authorName(x)).join(', ') + ' può leggere i piani, gli esercizi e le sedute del gruppo (senza osservazioni, bilancio e note). Non vede la rosa e non può modificare nulla.')));
     // membri
     const mem = h('section.card', h('h2', 'Allenatori del gruppo'));
     const list = h('ul.member-list');
@@ -191,11 +200,114 @@ export async function groupView(root, { id }) {
   return () => repo.bus.removeEventListener('groups', onGroups);
 }
 
+// ---------- coordinatore del club (v1.16.0) ----------
+const COORD_SEES = 'Potrà leggere piani, esercizi e allenamenti del gruppo, ma senza osservazioni, bilancio e note (dove ci sono i nomi dei ragazzi). Non vedrà la rosa e non potrà modificare nulla, nemmeno da Google Drive.';
+
+function shareLinkButton(link, { label, title, text }) {
+  return h('button.btn.primary', { type: 'button', on: { click: async () => {
+    try { if (navigator.share) { await navigator.share({ title, text, url: link }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(link); toast('Link copiato: incollalo in un messaggio.', 'ok'); } catch { toast('Copia il link qui sotto.', 'info'); }
+  } } }, label);
+}
+
+// Pagina del gruppo per l'amministratore: invita / togli il coordinatore
+function coordinatorCard(g, render) {
+  const m = g.manifest || {};
+  const coords = activeCoordinators(m);
+  const sec = h('section.card.coord-card', h('h2', 'Coordinatore del club'));
+  if (coords.length) {
+    const link = sync.coordinatorLinkFor(g);
+    sec.append(h('p', COORD_SEES));
+    const list = h('ul.member-list');
+    for (const x of coords) {
+      list.append(h('li', h('span', h('strong', authorName(x)), h('small', ' ' + x.email + (x.at ? ' · dal ' + dateIT(x.at) : ''))),
+        h('button.btn.small.danger', { type: 'button', 'aria-label': 'Togli ' + authorName(x) + ' da coordinatore', on: { click: async (ev) => {
+          const b = ev.currentTarget;
+          if (!(await confirmDialog(`Togliere ${authorName(x)} da coordinatore? Non potrà più leggere i piani e le sedute del gruppo.`, { okText: 'Togli', danger: true, title: 'Togli il coordinatore' }))) return;
+          busy(b, async () => { await sync.removeCoordinator(g.id, x.email); toast('Coordinatore tolto.', 'ok'); render(); });
+        } } }, 'Togli')));
+    }
+    sec.append(list,
+      h('p.hint', 'Mandagli questo link: lo apre sul telefono con l\'account Google che hai scritto.'),
+      shareLinkButton(link, { label: '↗ Manda il link al coordinatore', title: 'Rugby Coach – ' + g.name, text: `Segui il gruppo "${g.name}" su Rugby Coach (sola lettura):` }),
+      h('input.input.invite-link.coord-link', { type: 'text', readonly: true, value: link, 'aria-label': 'Link per il coordinatore', on: { focus: (e) => e.target.select() } }));
+    return sec;
+  }
+  const email = h('input.input', { type: 'email', placeholder: 'nome@gmail.com', 'aria-label': 'Email del coordinatore', autocomplete: 'off' });
+  sec.append(h('p', 'Il responsabile del club può seguire il lavoro del gruppo in sola lettura.'),
+    h('div.inline-form', email, h('button.btn', { type: 'button', on: { click: async (ev) => {
+      const b = ev.currentTarget;
+      if (!validEmail(email.value)) { toast('Scrivi un indirizzo email valido.', 'error'); return; }
+      const closing = m.invites !== 'closed' ? ' Gli inviti con il link verranno chiusi: gli altri colleghi li inviterai per email.' : '';
+      if (!(await confirmDialog(COORD_SEES + closing, { okText: 'Invita il coordinatore', title: 'Invita il coordinatore' }))) return;
+      busy(b, async () => { await sync.inviteCoordinator(g.id, email.value); toast('Coordinatore invitato: ora mandagli il link.', 'ok', 6000); render(); });
+    } } }, 'Invita il coordinatore')));
+  return sec;
+}
+
+// Pagina del gruppo per il coordinatore
+function coordinatorPage(body, g) {
+  const m = g.manifest || {};
+  body.append(h('section.card', h('h2', 'Sei il coordinatore'),
+    h('p', 'Leggi i piani, gli esercizi e gli allenamenti del gruppo. Non puoi modificarli: se ti serve, fanne una copia tua.'),
+    h('p.hint', 'Osservazioni, bilancio, note e rosa restano agli allenatori del gruppo.'),
+    h('a.btn.primary.big', { href: '#/coordinamento' }, '👀 Apri il coordinamento')),
+  h('section.card', h('h2', 'Allenatori del gruppo'), h('ul.member-list', activeMembers(m).map((x) => h('li', h('span', h('strong', authorName(x)), h('small', ' ' + x.email)))))),
+  h('section.card', h('h2', 'Smetti di seguire'),
+    h('p.hint', 'Il gruppo sparisce da questo dispositivo. Per tornare a seguirlo ti basta riaprire il link.'),
+    h('button.btn.danger', { type: 'button', on: { click: async (ev) => {
+      const b = ev.currentTarget;
+      if (!(await confirmDialog(`Smettere di seguire "${g.name}" su questo dispositivo?`, { okText: 'Smetti di seguire', danger: true, title: 'Smetti di seguire' }))) return;
+      busy(b, async () => { await sync.leaveGroup(g.id); toast('Fatto.', 'ok'); location.hash = '#/impostazioni'; });
+    } } }, 'Smetti di seguire')));
+}
+
+// ---------- #/coordinamento: piani e allenamenti dei gruppi che si coordinano ----------
+export async function coordinationView(root) {
+  const draw = async () => {
+    clear(root);
+    const groups = sync.coordinatedGroups();
+    root.append(pageHeader('Coordinamento', { sub: 'Sola lettura', back: '#/' }));
+    if (!groups.length) {
+      root.append(h('div.settings', h('section.card', h('p', 'Non coordini ancora nessun gruppo. Quando un allenatore ti invita, apri il link che ti manda.'))));
+      return;
+    }
+    const wrap = h('div.settings.coord-page');
+    root.append(wrap);
+    for (const g of groups) {
+      const plans = (await repo.listScope('plan', g.id)).sort((a, b) => `${b.season} ${b.term}`.localeCompare(`${a.season} ${a.term}`));
+      const sessions = (await repo.listScope('session', g.id)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      const m = g.manifest || {};
+      const sec = h('section.card.coord-group', h('h2', g.name || 'Gruppo'),
+        h('p.hint', [g.category, m.createdBy ? 'di ' + authorName(m.createdBy) : '', activeMembers(m).length === 1 ? '1 allenatore' : `${activeMembers(m).length} allenatori`].filter(Boolean).join(' · ')));
+      sec.append(h('h3', `Piani (${plans.length})`), plans.length ? h('ul.coord-list', plans.map((p) => h('li', h('a.coord-item', { href: viewHref(p) },
+        h('strong', p.title || 'Piano'), h('small', [p.category, p.season, `${(p.sessions || []).length} allenamenti`].filter(Boolean).join(' · ')))))) : h('p.read-empty', 'Ancora nessun piano.'));
+      const shown = sessions.slice(0, 10);
+      sec.append(h('h3', `Allenamenti (${sessions.length})`), shown.length ? h('ul.coord-list', shown.map((s) => {
+        const n = (s.planItems || []).filter((p) => p.name).length;
+        const pres = totalAttendance(s);
+        return h('li', h('a.coord-item', { href: viewHref(s) },
+          h('strong', formatDateIT(s.date) || 'Senza data'),
+          h('small', [sessionCategories(s).join(' '), n ? (n === 1 ? '1 esercizio' : `${n} esercizi`) : '', pres ? `${pres} presenti` : '', s.createdBy ? 'di ' + authorName(s.createdBy) : ''].filter(Boolean).join(' · '))));
+      })) : h('p.read-empty', 'Ancora nessun allenamento.'));
+      if (sessions.length > shown.length) sec.append(h('a.btn', { href: '#/?t=sedute&gruppo=' + encodeURIComponent(g.id) }, `Vedi tutti gli allenamenti (${sessions.length})`));
+      wrap.append(sec);
+    }
+  };
+  await draw();
+  let t = null;
+  const later = () => { clearTimeout(t); t = setTimeout(() => { if (root.isConnected) draw(); }, 200); };
+  const events = ['groups', 'pulled', 'imported', 'removed'];
+  for (const e of events) repo.bus.addEventListener(e, later);
+  return () => { clearTimeout(t); for (const e of events) repo.bus.removeEventListener(e, later); };
+}
+
 // ---------- ingresso dal link di invito (funziona anche al primo avvio) ----------
 export async function joinView(root, params, query) {
   const inv = parseInvite(query);
   const name = inv && inv.name ? inv.name : 'il gruppo';
-  root.append(pageHeader('Entra nel gruppo', { sub: inv && inv.name ? inv.name : '' }));
+  const coord = !!(inv && inv.coordinator);
+  root.append(pageHeader(coord ? 'Segui il gruppo' : 'Entra nel gruppo', { sub: inv && inv.name ? inv.name : '' }));
   const box = h('section.card.join-card');
   root.append(h('div.settings', box));
   if (!inv) { box.append(h('p', 'Questo link non è un invito valido a un gruppo di Rugby Coach.'), h('a.btn', { href: '#/' }, 'Vai alle schede')); return; }
@@ -204,14 +316,16 @@ export async function joinView(root, params, query) {
   const msg = h('p.join-msg', { role: 'status', 'aria-live': 'polite' });
   const render = () => {
     clear(box);
-    box.append(h('h2', `Entra nel gruppo "${name}"`),
-      h('p', 'Ti hanno invitato a condividere esercizi, piani, schede e rosa con gli altri allenatori del gruppo. Le tue schede personali restano tue.'));
+    box.append(h('h2', coord ? `Segui il gruppo "${name}" come coordinatore` : `Entra nel gruppo "${name}"`),
+      h('p', coord ? 'Potrai leggere piani, esercizi e allenamenti del gruppo, senza modificarli. Le tue schede personali restano tue.'
+        : 'Ti hanno invitato a condividere esercizi, piani, schede e rosa con gli altri allenatori del gruppo. Le tue schede personali restano tue.'));
     if (!st.configured) { box.append(h('p.banner.warn', 'In questa versione dell\'app Google Drive non è disponibile.')); return; }
     const g = sync.groupForInvite(inv);
     if (g || done) {
       const gg = g || done;
       box.append(h('p.ok.big-ok', done ? `Sei già nel gruppo "${gg.name}".` : `✓ Sei nel gruppo "${gg.name}".`),
-        h('a.btn.primary.big', { href: '#/?gruppo=' + encodeURIComponent(gg.id) }, done ? 'Apri' : 'Vai alle schede del gruppo'));
+        gg.role === 'coordinator' ? h('a.btn.primary.big', { href: '#/coordinamento' }, '👀 Apri il coordinamento')
+          : h('a.btn.primary.big', { href: '#/?gruppo=' + encodeURIComponent(gg.id) }, done ? 'Apri' : 'Vai alle schede del gruppo'));
       return;
     }
     if (!navigator.onLine) { box.append(h('p.banner.warn', 'Serve la connessione a Internet per entrare nel gruppo.')); return; }

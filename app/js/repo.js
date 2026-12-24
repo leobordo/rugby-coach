@@ -22,6 +22,12 @@ export async function initRepo(idb) {
 }
 export function peekSetting(key, def = null) { return settingsCache.has(key) ? settingsCache.get(key) : def; }
 export function getDB() { return db; }
+// Gruppi in sola lettura (coordinatore): nessuna modifica, eliminazione o spostamento da questo dispositivo
+let readOnlyScope = () => false;
+export function setReadOnlyCheck(fn) { readOnlyScope = typeof fn === 'function' ? fn : () => false; }
+export class ReadOnlyError extends Error { constructor() { super('Sei il coordinatore di questo gruppo: puoi solo leggere. Per cambiarlo fanne una copia tra le tue schede.'); this.name = 'ReadOnlyError'; } }
+const guardScope = (gid) => { if (gid && readOnlyScope(gid)) throw new ReadOnlyError(); };
+
 export function setSyncHooks({ onDirty, onForget, onDelete, onGroupDirty }) { dirtyHook = onDirty; forgetHook = onForget; deleteHook = onDelete; groupHook = onGroupDirty || null; }
 export function setIdentity(me) { identity = me && me.email ? { email: String(me.email).toLowerCase(), name: String(me.name || '').slice(0, 80) } : null; }
 export function getIdentity() { return identity; }
@@ -53,6 +59,7 @@ export async function save(rec, { touch = true, sync = true } = {}) {
   }
   const gid = scopeOf(rec);
   if (!gid && 'groupId' in rec) delete rec.groupId;
+  if (touch) guardScope(gid);
   if (touch) {
     rec.updatedAt = nowISO();
     // negli elementi di un gruppo si ricorda chi li ha creati e chi li ha modificati per ultimo
@@ -85,6 +92,7 @@ export async function moveTo(kind, id, gid) {
   const from = scopeOf(rec);
   const to = isGroupId(gid) ? gid : null;
   if (from === to) return rec;
+  guardScope(from); guardScope(to);
   if (isDraft(kind, id)) { if (to) rec.groupId = to; else delete rec.groupId; return save(rec); } // mai salvata: niente da togliere altrove
   await setTombstones(kind, { ...(await getTombstones(kind, from)), [id]: nowISO() }, from);
   if (from) await logGroupDeletion(from, rec, 'moved');
@@ -136,6 +144,7 @@ export async function getGroupTombstones(gid) { return { ...(((await getSetting(
 export async function remove(kind, id, { at = null } = {}) {
   const rec = await db.get(STORE_OF_KIND[kind], id);
   const gid = scopeOf(rec);
+  guardScope(gid);
   await db.delete(STORE_OF_KIND[kind], id);
   if (COLLECTION_OF_KIND[kind] || SYNCABLE_KINDS.includes(kind)) {
     const tombs = await getTombstones(kind, gid);

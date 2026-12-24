@@ -177,7 +177,19 @@ export function listHref(kind) { return { session: '#/', match: '#/?t=partite', 
 export function backFromEdit(rec) { return () => (repo.isDraft(rec.kind, rec.id) ? listHref(rec.kind) : viewHref(rec)); }
 
 // Voci del menu "⋯" di una scheda (elenco e pagina di lettura): Modifica, Duplica, Elimina
+// Copia personale di un elemento che si può solo leggere (gruppo in cui si è coordinatore)
+export async function copyToMine(rec) {
+  const d = duplicateRecord(rec);
+  if (d.kind === 'session' || d.kind === 'match') d.date = rec.date;
+  delete d.groupId; delete d.createdBy; delete d.updatedBy; delete d.conflict;
+  await repo.save(d);
+  toast('Copia creata tra le tue schede: puoi modificarla.', 'ok');
+  return d;
+}
+export const copyMenuItem = (rec, onDone) => h('button.btn', { type: 'button', on: { click: async () => { const d = await copyToMine(rec); if (onDone) onDone(d); } } }, '⧉ Fanne una copia mia');
+
 export function recordMenuItems(rec, { title = '', onDuplicated, onDeleted } = {}) {
+  if (sync.isReadOnly(rec)) return [copyMenuItem(rec, onDuplicated)]; // coordinatore: si legge, al massimo si copia
   const items = [
     h('button.btn', { type: 'button', on: { click: () => { sync.renewInGesture(); location.hash = editHref(rec); } } }, '✎ Modifica'),
     h('button.btn', { type: 'button', on: { click: async () => {
@@ -406,8 +418,9 @@ export async function confirmRosterShare(gid) {
 
 // Selettore "Dove si trova: Personale / <gruppo>" per un elemento aperto (solo se si è in almeno un gruppo)
 export function scopeBar(rec, saver) {
-  const groups = sync.activeGroups();
+  const groups = sync.writableGroups();
   const cur = scopeOf(rec);
+  if (sync.isReadOnlyGroup(cur)) return h('div.scope-bar', h('span.scope-label', h('span', 'Dove si trova'), h('strong', 'Gruppo ' + (sync.groupById(cur) || {}).name)), h('span.badge.readonly', 'Sola lettura'));
   if (!groups.length && !cur) return null;
   const sel = h('select.input.scope-select', { 'aria-label': 'Dove si trova' },
     h('option', { value: '' }, 'Personale (solo tu)'),
@@ -452,4 +465,4 @@ export function matchScope(rec, filter) {
   return filter === 'personal' ? !scopeOf(rec) : scopeOf(rec) === filter;
 }
 // ambito per un elemento nuovo creato da un elenco filtrato
-export const newScopeFrom = (filter) => (filter && filter !== 'all' && filter !== 'personal' && sync.groupById(filter) ? filter : null);
+export const newScopeFrom = (filter) => (filter && filter !== 'all' && filter !== 'personal' && sync.groupById(filter) && !sync.isReadOnlyGroup(filter) ? filter : null);

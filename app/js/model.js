@@ -462,6 +462,28 @@ export function mergeRatings(winner, loser) {
 }
 
 // Duplica un record con nuovi id (R2)
+// Seduta vista dal coordinatore del club (v1.16.0): data, categorie, luogo, programma, presenze (solo numeri) e
+// voti "Com'è andata?". Fuori osservazioni, bilancio (colonna "Individualmente (nomi)"), errori e note, dove
+// l'allenatore può scrivere i nomi dei bambini.
+const COORD_SESSION_FIELDS = ['id', 'kind', 'schemaVersion', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'groupId', 'date', 'categories', 'location', 'termPlanRef', 'conflict'];
+export function sessionForCoordinator(s) {
+  const out = {};
+  for (const k of COORD_SESSION_FIELDS) if (s && s[k] !== undefined) out[k] = deepClone(s[k]);
+  out.example = false;
+  out.modules = (s.modules || []).filter((m) => m === 'program' || m === 'attendance');
+  if (!out.modules.includes('program')) out.modules.unshift('program');
+  out.attendance = { ...emptyAttendance(), ...(s.attendance || {}) };
+  out.planItems = (s.planItems || []).map((p) => {
+    const c = { id: p.id, exerciseId: p.exerciseId || null, name: p.name || '', durationMin: p.durationMin ?? null, description: p.description || '',
+      drawing: deepClone(p.drawing || null), materialsSpace: p.materialsSpace || '', objectives: p.objectives || '', keywords: deepClone(p.keywords || []), toObserve: p.toObserve || '' };
+    if (p.rating) c.rating = p.rating;
+    return c;
+  });
+  out.observations = [];
+  out.review = newReview();
+  return out;
+}
+
 export function duplicateRecord(rec) {
   const c = deepClone(rec);
   const t = nowISO();

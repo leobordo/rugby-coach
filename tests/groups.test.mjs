@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDriveClient } from '../app/js/drive.js';
-import { createGroupsCore, inviteLink, parseInvite, pickIds, GROUP_PARTS, GroupError, activeMembers, isMember, mergeManifest, PART_ORDER, DATA_FOLDER_NAME, groupArrivals, groupNewsText } from '../app/js/groups.js';
-import { mergeCollection, newExercise, newSession, newPlayer } from '../app/js/model.js';
+import { createGroupsCore, inviteLink, coordinatorLink, parseInvite, pickIds, GROUP_PARTS, GroupError, activeMembers, isMember, mergeManifest, PART_ORDER, DATA_FOLDER_NAME, groupArrivals, groupNewsText, COORD_PART, activeCoordinators } from '../app/js/groups.js';
+import { mergeCollection, newExercise, newSession, newPlayer, newPlan, newObservation, newReviewRow, sessionForCoordinator } from '../app/js/model.js';
 import { createFakeDrive } from './fake-drive.mjs';
 
 // archivio locale in memoria di un allenatore (stessa regola di unione dell'app)
@@ -265,4 +265,118 @@ test('due invii nello stesso istante: chi viene sovrascritto rimanda la sua modi
   await A.core.syncGroup(gA);
   assert.deepEqual(A.local.names(gA.id, 'exercise'), ['Esercizio di Anna', 'Esercizio di Bruno']);
   assert.deepEqual(B.local.names(gB.id, 'exercise'), ['Esercizio di Anna', 'Esercizio di Bruno']);
+});
+
+test('coordinatore: legge piani, esercizi e sedute senza nomi; non scrive; non apre rosa e schede nemmeno da Drive', async () => {
+  const fd = createFakeDrive();
+  const A = coach(fd, 'anna@example.com', 'Anna');
+  const B = coach(fd, 'bruno@example.com', 'Bruno');
+  const K = coach(fd, 'chiara@example.com', 'Chiara'); // coordinatrice del club
+  const gA = await A.core.createGroup({ name: 'Squadra U12', category: 'U12' });
+  const inv = parseInvite(new URL(inviteLink('https://x.it/', gA).replace('#/unisciti?', '?')).searchParams);
+  await B.pick(pickIds(inv));
+  const gB = await B.core.joinGroup(inv);
+  // dati del gruppo: un esercizio, un piano, una seduta con nomi in osservazioni e bilancio, un giocatore
+  A.local.put(gA.id, newExercise({ name: 'Passaggi a coppie' }));
+  A.local.put(gA.id, newPlan({ title: 'I° TRIMESTRE', category: 'U12' }));
+  const s = newSession({ date: '2026-12-20', categories: ['U12'], modules: ['program', 'attendance', 'observation', 'review'], attendance: { U12: 14 } });
+  s.planItems = [{ id: 'p1', name: 'Passaggi a coppie', durationMin: 15, rating: 'good' }];
+  s.observations = [newObservation({ name: 'Passaggi a coppie', negative: 'Marco non guarda il compagno' })];
+  s.review.perExercise = [newReviewRow({ ref: 'p1', individual: 'Giulia e Marco bene' })];
+  s.review.trainer = 'Luca Rossi';
+  B.local.put(gB.id, s);
+  A.local.put(gA.id, newPlayer({ name: 'Marco Bianchi', number: '7' }));
+  await B.core.syncGroup(gB); await A.core.syncGroup(gA);
+
+  // il link col link aperto renderebbe la cartella modificabile: invitare il coordinatore chiude gli inviti
+  assert.ok(fd.files.get(gA.folderId).perms.some((p) => p.type === 'anyone'));
+  await assert.rejects(A.core.inviteCoordinator(gA, 'bruno@example.com'), (e) => e instanceof GroupError && e.code === 'alreadyMember');
+  await A.core.inviteCoordinator(gA, 'Chiara@Example.com');
+  assert.equal(gA.manifest.invites, 'closed');
+  assert.ok(!fd.files.get(gA.folderId).perms.some((p) => p.type === 'anyone'), 'niente più "chiunque abbia il link"');
+  assert.ok(!fd.files.get(gA.folderId).perms.some((p) => p.emailAddress === K.email), 'nessun permesso sulla cartella');
+  assert.ok(fd.files.get(gB.folderId).perms.some((p) => p.emailAddress === B.email && p.role === 'writer'), 'Bruno resta autore');
+  assert.deepEqual(activeCoordinators(gA.manifest).map((x) => x.email), [K.email]);
+  const coordId = gA.manifest.files[COORD_PART];
+  assert.ok(coordId);
+  assert.deepEqual(fd.files.get(coordId).parents, [gA.dataFolderId]);
+  for (const id of [gA.manifestId, gA.files.library, gA.files.plans, coordId]) {
+    assert.ok(fd.files.get(id).perms.some((p) => p.emailAddress === K.email && p.role === 'reader'), 'lettore sul file');
+  }
+  // la copia non contiene i nomi
+  const copy = fd.files.get(coordId).content;
+  for (const name of ['Marco', 'Giulia', 'Luca Rossi']) assert.ok(!copy.includes(name), 'niente ' + name + ' nella copia');
+  assert.ok(copy.includes('Passaggi a coppie'));
+
+  // reinvitare con il link aperto non si può più finché c'è un coordinatore
+  await assert.rejects(A.core.reopenInvites(gA), (e) => e instanceof GroupError && e.code === 'hasCoordinator');
+
+  // il coordinatore entra con il suo link: 4 file, nessuna cartella
+  const cinv = parseInvite(new URL(coordinatorLink('https://x.it/', gA).replace('#/unisciti?', '?')).searchParams);
+  assert.equal(cinv.coordinator, true);
+  assert.equal(pickIds(cinv).length, 4);
+  assert.equal(inviteLink('https://x.it/', { ...gA, coordinator: true }), coordinatorLink('https://x.it/', gA));
+  // dal Drive vede solo i 4 file: rosa, schede e cartella no
+  const visible = await K.pick([...pickIds(inv)]);
+  assert.deepEqual(visible.sort(), [gA.manifestId, gA.files.library, gA.files.plans].sort());
+  await K.pick(pickIds(cinv));
+  const gK = await K.core.joinGroup(cinv);
+  assert.equal(gK.role, 'coordinator');
+  const writes = () => fd.calls.filter((c) => c.user === K.email && (c.method === 'PATCH' || c.method === 'POST' || c.method === 'DELETE') && !c.path.startsWith('/__picker')).length;
+  const before = writes();
+  const res = await K.core.syncGroup(gK);
+  assert.equal(res.status, 'ok');
+  assert.deepEqual(K.local.names(gK.id, 'exercise'), ['Passaggi a coppie']);
+  assert.equal([...K.local.store.values()].filter((x) => x.kind === 'plan').length, 1);
+  const ks = [...K.local.store.values()].find((x) => x.kind === 'session');
+  assert.equal(ks.date, '2026-12-20');
+  assert.equal(ks.attendance.U12, 14);
+  assert.equal(ks.planItems[0].rating, 'good');
+  assert.deepEqual(ks.observations, []);
+  assert.equal(ks.review.trainer, '');
+  assert.ok(!JSON.stringify([...K.local.store.values()]).includes('Marco'), 'nessun giocatore e nessun nome');
+  // anche se modifica qualcosa in locale, non invia nulla
+  K.local.put(gK.id, newExercise({ name: 'Tentativo' }));
+  await K.core.syncGroup(gK);
+  assert.equal(writes(), before, 'il coordinatore non scrive mai su Drive');
+  // e Drive glielo impedirebbe comunque
+  const r = await fd.fetchAs(`https://www.googleapis.com/upload/drive/v3/files/${gA.files.plans}?uploadType=multipart`, { method: 'PATCH', headers: { Authorization: `Bearer tok-${K.email}-9`, 'Content-Type': 'multipart/related; boundary=xx' }, body: '--xx\r\nContent-Type: application/json\r\n\r\n{}\r\n--xx\r\nContent-Type: application/json\r\n\r\n{}\r\n--xx--' });
+  assert.equal(r.status, 403);
+
+  // una nuova seduta di Bruno arriva al coordinatore dopo il giro dell'amministratrice
+  B.local.put(gB.id, newSession({ date: '2026-12-22', planItems: [{ id: 'p9', name: 'Placcaggio' }] }));
+  await B.core.syncGroup(gB);
+  await K.core.syncGroup(gK);
+  assert.equal([...K.local.store.values()].filter((x) => x.kind === 'session').length, 1);
+  await A.core.syncGroup(gA);
+  await K.core.syncGroup(gK);
+  assert.equal([...K.local.store.values()].filter((x) => x.kind === 'session').length, 2);
+  // giro senza novità: la copia non si riscrive
+  const v = fd.files.get(coordId).version;
+  await A.core.syncGroup(gA);
+  assert.equal(fd.files.get(coordId).version, v);
+
+  // l'amministratrice lo toglie: niente più permessi, il gruppo non si apre più
+  await A.core.removeCoordinator(gA, K.email);
+  for (const id of [gA.manifestId, gA.files.library, gA.files.plans, coordId]) assert.ok(!fd.files.get(id).perms.some((p) => p.emailAddress === K.email));
+  assert.equal((await K.core.syncGroup(gK)).status, 'lost');
+  // senza coordinatori gli inviti col link si possono riaprire
+  await A.core.reopenInvites(gA);
+});
+
+test('copia per il coordinatore: tiene programma, presenze e voti, toglie osservazioni, bilancio e note', () => {
+  const s = newSession({ date: '2026-12-20', location: 'Campo 2', modules: ['program', 'attendance', 'observation', 'review', 'errors', 'selfeval', 'trainer'], attendance: { U10: 9 } });
+  s.planItems = [{ id: 'p1', name: 'Meta', durationMin: 10, rating: 'ok', drawing: null, description: 'regole' }];
+  s.observations = [newObservation({ positive: 'Sara attenta' })];
+  s.review.perExercise = [newReviewRow({ individual: 'Sara' })];
+  s.review.errorsCauses[0].note = 'Sara';
+  s.review.observer = 'Sara'; s.review.trainer = 'Sara';
+  const c = sessionForCoordinator({ ...s, groupId: 'g_x', createdBy: { email: 'a@x.it', name: 'Anna' } });
+  assert.ok(!JSON.stringify(c).includes('Sara'));
+  assert.deepEqual(c.modules, ['program', 'attendance']);
+  assert.equal(c.location, 'Campo 2');
+  assert.equal(c.attendance.U10, 9);
+  assert.equal(c.planItems[0].rating, 'ok');
+  assert.equal(c.groupId, 'g_x');
+  assert.equal(c.createdBy.name, 'Anna');
 });
