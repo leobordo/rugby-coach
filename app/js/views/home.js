@@ -34,6 +34,7 @@ export async function homeView(root, params, query) {
   if (filters.scope !== 'all' && filters.scope !== 'personal' && !sync.groupById(filters.scope)) filters.scope = 'all';
 
   root.append(await banners());
+  if (sync.coordinatedGroups().length) root.append(h('a.btn.coord-entry', { href: '#/coordinamento' }, '👀 Coordinamento: piani e allenamenti dei gruppi che segui'));
   root.append(h('nav.tabs.home-tabs', { 'aria-label': 'Archivio' },
     ...Object.entries(TABS).map(([k, t]) => h('a.tab' + (k === tab ? '.on' : ''), { href: '#/?t=' + k, 'aria-current': k === tab ? 'page' : null }, t.label))));
 
@@ -102,7 +103,7 @@ export async function homeView(root, params, query) {
         all.length ? null : h('p.hint', `Tocca "${conf.newLabel}" per iniziare.`)));
       return;
     }
-    const toRate = conf.kind === 'session' ? sessionToRate(items) : null; // l'ultima seduta fatta, ancora senza voti
+    const toRate = conf.kind === 'session' ? sessionToRate(items.filter((r) => !sync.isReadOnly(r))) : null; // l'ultima seduta fatta, ancora senza voti
     for (const r of items) {
       const gpart = r.kind === 'plan' ? 'plans' : 'sheets';
       const lab = r.groupId && sync.groupById(r.groupId)

@@ -5,7 +5,7 @@ import { createDriveClient, DriveAuthError, DriveOfflineError, DriveHttpError, f
 import { createGoogleAuth, GoogleSignInError, MSG } from './google.js';
 import { buildArtifacts, loadDocx } from './artifacts.js';
 import { SYNCABLE_KINDS, APP_ID, SCHEMA_VERSION, EPOCH, resolveDeletions, parseBackup, buildRecordBackup, decideSheet, conflictCopy, sameRecordContent, mergeRatings, isGroupId, scopeOf, recordTitle, authorName } from './model.js';
-import { createGroupsCore, partOfKind, inviteLink as buildInviteLink, pickIds, GroupError, isAccessError, normEmail, GROUP_PARTS, groupArrivals, NOTIFY_KINDS } from './groups.js';
+import { createGroupsCore, partOfKind, inviteLink as buildInviteLink, coordinatorLink, pickIds, GroupError, isAccessError, normEmail, GROUP_PARTS, groupArrivals, NOTIFY_KINDS } from './groups.js';
 import { debounce } from './ui.js';
 
 export const DEFAULT_FOLDER_NAME = 'Rugby Coach';
@@ -99,6 +99,7 @@ export async function initSync() {
     // elemento di un gruppo modificato: il suo file del gruppo va inviato
     onGroupDirty: (gid, kind) => markGroupDirty(gid, kind),
   });
+  repo.setReadOnlyCheck(isReadOnlyGroup);
   repo.setIdentity(await repo.getSetting('me', null));
   groupsCache = (await repo.getSetting('groups', [])) || [];
   await refreshState();
@@ -771,6 +772,11 @@ let groupRunning = null;
 export function groupsNow() { return groupsCache.map((g) => ({ ...g })); }
 export function activeGroups() { return groupsCache.filter((g) => g.status === 'ok'); }
 export function groupById(gid) { return groupsCache.find((g) => g.id === gid) || null; }
+// Gruppi in cui si è coordinatore: solo lettura (niente modifiche, niente schede nuove, niente spostamenti)
+export function isReadOnlyGroup(gid) { const g = gid ? groupById(gid) : null; return !!g && g.role === 'coordinator'; }
+export const isReadOnly = (rec) => !!rec && isReadOnlyGroup(scopeOf(rec));
+export function writableGroups() { return activeGroups().filter((g) => g.role !== 'coordinator'); }
+export function coordinatedGroups() { return activeGroups().filter((g) => g.role === 'coordinator'); }
 export function getMe() { return repo.getIdentity(); }
 
 async function setMe(user) {
@@ -802,7 +808,7 @@ async function putGroup(g) {
 
 async function markGroupDirty(gid, kind) {
   const part = partOfKind(kind);
-  if (!part || !groupById(gid)) return;
+  if (!part || !groupById(gid) || isReadOnlyGroup(gid)) return;
   const all = (await repo.getSetting('gdirty', {})) || {};
   const g = { ...(all[gid] || {}) };
   g[part] = (g[part] || 0) + 1;
@@ -911,7 +917,7 @@ async function runGroups() {
       const res = await groupsCore().syncGroup(g);
       g.status = res.status;
       g.lastSync = Date.now();
-      if (g.status === 'ok') g.role = normEmail(g.manifest && g.manifest.createdBy && g.manifest.createdBy.email) === me.email ? 'admin' : 'member';
+      if (g.status === 'ok' && g.role !== 'coordinator') g.role = normEmail(g.manifest && g.manifest.createdBy && g.manifest.createdBy.email) === me.email ? 'admin' : 'member';
       await putGroup(g);
       const ch = res.changes;
       for (const u of ch.upserts) {
@@ -928,6 +934,7 @@ async function runGroups() {
 }
 
 export function inviteLinkFor(g) { return buildInviteLink(location.origin + location.pathname, g); }
+export function coordinatorLinkFor(g) { return coordinatorLink(location.origin + location.pathname, g); }
 
 // ----- creare un gruppo (da un gesto: l'accesso a Google parte subito) -----
 export async function createGroup({ name, category }) {
@@ -1010,6 +1017,8 @@ export async function keepGroupCopy(gid) {
   return n;
 }
 export const inviteByEmail = (gid, email) => withGroup(gid, (g) => groupsCore().addByEmail(g, email));
+export const inviteCoordinator = (gid, email) => withGroup(gid, (g) => groupsCore().inviteCoordinator(g, email));
+export const removeCoordinator = (gid, email) => withGroup(gid, (g) => groupsCore().removeCoordinator(g, email));
 export async function refreshGroupsNow() {
   const tok = auth.getValidToken() ? null : signIn();
   if (tok) await tok;
@@ -1024,7 +1033,8 @@ export async function leaveGroup(gid) {
   if (!g) return;
   const tok = g.status === 'ok' && !auth.getValidToken() ? signIn() : null;
   if (tok) await tok;
-  if (g.status === 'ok') await groupsCore().leaveGroup(JSON.parse(JSON.stringify(g)));
+  // il coordinatore non scrive nel gruppo: smette solo di seguirlo su questo dispositivo
+  if (g.status === 'ok' && g.role !== 'coordinator') await groupsCore().leaveGroup(JSON.parse(JSON.stringify(g)));
   await forgetGroupLocally(gid);
 }
 export async function forgetGroupLocally(gid) {
@@ -1049,6 +1059,9 @@ export function groupErrorMessage(e, adminName) {
     if (e.code === 'noAccess') return `Non riesco ad aprire il gruppo: gli inviti sono chiusi o il link non è più valido. Chiedi a ${who} di invitarti con la tua email Gmail, poi riapri il link.`;
     if (e.code === 'missingFiles') return `Servono tutti i file del gruppo: riapri la finestra di Google, selezionali tutti e tocca «Seleziona». Se non li vedi, chiedi a ${who} di invitarti con la tua email Gmail.`;
     if (e.code === 'notGroup') return 'Questo link non è un invito valido a un gruppo di Rugby Coach.';
+    if (e.code === 'notCoordinator') return `Non sei (più) coordinatore di questo gruppo: chiedi a ${who} di invitarti di nuovo con la tua email Gmail.`;
+    if (e.code === 'hasCoordinator') return 'Nel gruppo c\'è un coordinatore: per non fargli vedere la rosa e le schede, il link resta chiuso. Invita i colleghi per email, qui sotto.';
+    if (e.code === 'alreadyMember') return e.message;
     if (e.code === 'removedMember') return `Sei stato tolto da questo gruppo: per rientrare chiedi a ${who} di invitarti di nuovo con la tua email Gmail.`;
     return e.message;
   }

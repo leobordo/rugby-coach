@@ -1,6 +1,7 @@
 // Drive v3 finto MULTI-UTENTE per i test dei gruppi, con le regole che contano:
 // - drive.file: l'app vede solo i file creati da lei per quell'utente o scelti dall'utente col Picker;
 // - permessi: proprietario, "chiunque abbia il link" (anyone) e permessi espliciti per email, ereditati dalle cartelle;
+//   ruoli: "reader" legge soltanto (scritture, nuovi file dentro e permessi: 403), "writer" e proprietario modificano;
 // - cestino (anche i file in una cartella cestinata risultano nel cestino; solo il proprietario può cestinare),
 //   version, appProperties, spostamenti (addParents/removeParents), permessi (create/list/delete: come su Drive,
 //   li gestisce chi può modificare; il proprietario non si può togliere).
@@ -20,6 +21,17 @@ export function createFakeDrive() {
     if ((f.perms || []).some((p) => p.type === 'anyone' || (p.type === 'user' && p.emailAddress === u))) return true;
     return (f.parents || []).some((pid) => hasPerm(u, files.get(pid), depth + 1));
   };
+  const RANK = { reader: 1, writer: 2, owner: 3 };
+  const roleRank = (u, f, depth = 0) => {
+    if (!f || depth > 20) return 0;
+    if (f.owner === u) return 3;
+    let r = 0;
+    for (const p of f.perms || []) if (p.type === 'anyone' || (p.type === 'user' && p.emailAddress === u)) r = Math.max(r, RANK[p.role] || 2);
+    for (const pid of f.parents || []) r = Math.max(r, roleRank(u, files.get(pid), depth + 1));
+    return r;
+  };
+  const canWrite = (u, f) => roleRank(u, f) >= 2;
+  const RO = () => ({ status: 403, json: { error: { code: 403, message: 'The user does not have sufficient permissions for this file.' } } });
   const isTrashed = (f, depth = 0) => !!f && depth < 20 && (!!f.trashed || (f.parents || []).some((p) => isTrashed(files.get(p), depth + 1)));
   const canUse = (u, f) => !!f && !!access.get(u)?.has(f.id) && hasPerm(u, f);
   const parts = (buf) => {
@@ -55,6 +67,7 @@ export function createFakeDrive() {
     if (path === '/drive/v3/files' && method === 'POST') {
       const md = JSON.parse(body.toString('utf8'));
       if (md.parents && !canUse(user, files.get(md.parents[0]))) return NF();
+      if (md.parents && !canWrite(user, files.get(md.parents[0]))) return RO();
       const id = 'fold' + (++n);
       files.set(id, { ...md, id, owner: user, perms: [], version: 1, createdTime: new Date(1.7e12 + n * 1000).toISOString() });
       grant(user, id);
@@ -74,6 +87,7 @@ export function createFakeDrive() {
       const f = files.get(perm[1]);
       if (!canUse(user, f)) return NF();
       if (method === 'GET') return J({ permissions: [{ id: 'owner', type: 'user', role: 'owner', emailAddress: f.owner }, ...(f.perms || [])] });
+      if ((method === 'POST' || method === 'DELETE') && !canWrite(user, f)) return RO();
       if (method === 'POST') {
         const p = JSON.parse(body.toString('utf8'));
         const id = 'perm' + (++n);
@@ -93,6 +107,7 @@ export function createFakeDrive() {
       if (!canUse(user, f)) return NF();
       if (method === 'GET') return u0.searchParams.get('alt') === 'media' ? { status: 200, text: f.content ?? '' } : J(meta(f));
       if (method === 'PATCH') {
+        if (!canWrite(user, f)) return RO();
         const add = u0.searchParams.get('addParents'); const rem = u0.searchParams.get('removeParents');
         const md = JSON.parse(body.toString('utf8') || '{}');
         if (md.trashed === true && f.owner !== user) return J({ error: { code: 403, message: 'Only the owner can trash this file' } }, 403);
@@ -105,6 +120,7 @@ export function createFakeDrive() {
       const [mp, c] = parts(body);
       const md = JSON.parse(mp);
       if (md.parents && !canUse(user, files.get(md.parents[0]))) return NF();
+      if (md.parents && !canWrite(user, files.get(md.parents[0]))) return RO();
       const id = 'f' + (++n);
       files.set(id, { ...md, id, owner: user, perms: [], version: 1, content: Buffer.from(c, 'latin1').toString('utf8'), bytes: Buffer.from(c, 'latin1') });
       grant(user, id);
@@ -114,6 +130,7 @@ export function createFakeDrive() {
     if (up && method === 'PATCH') {
       const f = files.get(decodeURIComponent(up[1]));
       if (!canUse(user, f)) return NF();
+      if (!canWrite(user, f)) return RO();
       const [mp, c] = parts(body);
       const md = JSON.parse(mp);
       if (md.trashed === true && f.owner !== user) return J({ error: { code: 403, message: 'Only the owner can trash this file' } }, 403);
@@ -132,5 +149,5 @@ export function createFakeDrive() {
     return new Response(r.json === null ? null : JSON.stringify(r.json), { status: r.status, headers: { 'Content-Type': 'application/json' } });
   }
 
-  return { files, access, names, calls, handle, fetchAs, hasPerm, canUse, grant, isTrashed };
+  return { files, access, names, calls, handle, fetchAs, hasPerm, canUse, canWrite, grant, isTrashed };
 }

@@ -9,7 +9,7 @@ import {
   formatDateIT, sessionCategories, totalDuration, totalAttendance, matchColumnTotals, reviewRowLabel, normalizeUnder, ordinalRoman,
   toInt, isBlankValue, isBlankPlanItem, isBlankObservation, isBlankReviewRow, moduleHasData, syncReviewRows, RATINGS, ratingOf, setRating, canRate,
 } from '../model.js';
-import { pageHeader, docActions, moreMenu, recordMenuItems, statusPill, drawingSrc, groupBadge, editHref, listHref, viewHref } from './common.js';
+import { pageHeader, docActions, moreMenu, recordMenuItems, statusPill, drawingSrc, groupBadge, editHref, listHref, viewHref, copyToMine } from './common.js';
 import { createSheetFromPlan } from './plan.js';
 
 const LABELS = { session: 'Allenamento', match: 'Partita', plan: 'Piano', exercise: 'Esercizio' };
@@ -45,6 +45,13 @@ function readPage(root, kind, id, build) {
     clear(root);
     if (!rec) { root.append(h('p.empty', NOT_FOUND[kind]), h('a.btn', { href: listHref(kind) }, '← Torna all\'elenco')); return; }
     const { title, sub } = build.head(rec);
+    if (sync.isReadOnly(rec)) { // coordinatore: sola lettura, al massimo una copia propria
+      const copyBtn = h('button.btn.primary.big.copy-btn', { type: 'button', on: { click: async () => { const d = await copyToMine(rec); location.hash = editHref(d); } } }, '⧉ Fanne una copia mia');
+      clear(body);
+      await build.body(body, rec);
+      root.append(pageHeader(title, { sub, back: listHref(kind), actions: [h('span.badge.readonly', 'Sola lettura'), copyBtn] }), body);
+      return;
+    }
     const editBtn = h('a.btn.primary.big.edit-btn', { href: editHref(rec), on: { click: () => { sync.renewInGesture(); } } }, '✎ Modifica');
     const items = recordMenuItems(rec, { title });
     const actions = kind === 'exercise'
@@ -105,6 +112,7 @@ export function sessionRead(root, { id }) {
       body.append(h('div.read-head',
         facts([['Data', formatDateIT(s.date)], ['Categorie', sessionCategories(s).join(' · ')], ['Luogo', s.location],
           ['Durata', totalDuration(s) ? totalDuration(s) + ' min' : ''], ['Dove si trova', groupBadge(s)]]),
+        sync.isReadOnly(s) ? h('p.hint', 'Osservazioni, bilancio e note dell\'allenatore non si condividono con il coordinatore.') : null,
         plan ? h('p.hint', 'Dal piano ', h('a', { href: viewHref(plan) }, `${plan.title} — allenamento ${ordinalRoman((s.termPlanRef.sessionIndex || 0) + 1)}`)) : null));
       for (const m of s.modules) {
         if (m !== 'program' && !moduleHasData(s, m)) continue; // sezioni vuote: non si mostrano
@@ -125,7 +133,7 @@ const SESSION_BLOCKS = {
           field('Descrizione / regole', p.description), field('Materiale e spazio', p.materialsSpace), field('Obiettivi', p.objectives),
           field('Parole chiave', p.keywords), field('Cosa osservo', p.toObserve)),
         drawing(p.drawing, p.name)),
-      canRate(s) ? ratingRow(s, p) : null))));
+      canRate(s) && !sync.isReadOnly(s) ? ratingRow(s, p) : (ratingOf(p) && sync.isReadOnly(s) ? h('p.rate-done', 'Com\'è andata? ', h('strong', ratingOf(p).icon + ' ' + ratingOf(p).label)) : null)))));
   },
   attendance(s) {
     const cats = CATEGORIES.filter((c) => s.attendance[c] !== null && s.attendance[c] !== undefined && s.attendance[c] !== '');
@@ -210,7 +218,7 @@ export function planRead(root, { id }) {
         const mins = ps.blocks.reduce((a, b) => a + toInt(b.durationMin), 0);
         return h('article.read-card',
           h('div.read-card-head', h('h3', 'Allenamento ' + ordinalRoman(si + 1)), mins ? h('span.read-badge', mins + ' min') : null,
-            h('button.btn.small.primary', { type: 'button', on: { click: () => createSheetFromPlan(p, si) } }, '→ Crea foglio allenamento')),
+            h('button.btn.small.primary', { type: 'button', on: { click: () => createSheetFromPlan(p, si) } }, sync.isReadOnly(p) ? '→ Crea un mio foglio' : '→ Crea foglio allenamento')),
           ps.blocks.length ? h('ol.read-blocks', ps.blocks.map((b) => h('li.read-block.block-' + b.type.toLowerCase(),
             h('span.read-block-type', (BLOCK_TYPES[b.type] || {}).label || ''),
             b.type === 'PAUSA' ? h('strong', 'PAUSA') : h('strong', b.title || ''),
@@ -228,6 +236,7 @@ export function planRead(root, { id }) {
 function toTryBox(e) {
   if (!e.agent) return '';
   if (!e.agent.toTry) return 'Provato ✓';
+  if (sync.isReadOnly(e)) return 'Da provare';
   const box = h('span.to-try', h('span.badge.agent', 'Da provare'), ' ');
   const btn = h('button.btn.small', { type: 'button', on: { click: async () => {
     btn.disabled = true;
@@ -252,7 +261,7 @@ export function exerciseRead(root, { id }) {
             ['Variante di', e.agent && e.agent.basedOn ? h('a', { href: '#/market/' + encodeURIComponent(e.agent.basedOn) }, 'un esercizio del market') : ''],
             ['Nel market', e.marketPublished && e.marketPublished.id ? 'Pubblicato il ' + formatDateIT(String(e.marketPublished.at || '').slice(0, 10)) : '']]),
           field('Descrizione / regole', e.description), field('Obiettivi', e.objectives), field('Parole chiave', e.keywords), field('Materiale', e.materials),
-          [e.description, e.objectives, e.keywords, e.materials].some(has) ? null : h('p.read-empty', 'Ancora nessuna descrizione: tocca "✎ Modifica" per completarlo.')),
+          [e.description, e.objectives, e.keywords, e.materials].some(has) || sync.isReadOnly(e) ? null : h('p.read-empty', 'Ancora nessuna descrizione: tocca "✎ Modifica" per completarlo.')),
         drawing(e.drawing, e.name) || h('div.ex-thumb.none.read-nodrawing', 'Nessun disegno')));
     },
   });

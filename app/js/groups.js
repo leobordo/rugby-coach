@@ -9,13 +9,23 @@
 // quando: il "cestino" del gruppo).
 //
 // Modulo puro: Drive e archivio locale sono iniettati (test in Node con un Drive finto multi-utente).
-import { APP_ID, SCHEMA_VERSION, uid } from './model.js';
+import { APP_ID, SCHEMA_VERSION, uid, sessionForCoordinator } from './model.js';
 import { DriveHttpError } from './drive.js';
 
 export const GROUP_PARTS = { library: ['exercise'], plans: ['plan'], sheets: ['session', 'match'], roster: ['player'] };
 export const PART_FILE_NAMES = { manifest: 'gruppo.json', library: 'libreria.json', plans: 'piani.json', sheets: 'schede.json', roster: 'rosa.json' };
 export const DATA_FOLDER_NAME = 'File per l\'app';
 export const PART_ORDER = ['library', 'plans', 'sheets', 'roster'];
+
+// Coordinatore (v1.16.0): un responsabile del club che LEGGE piani, esercizi e sedute del gruppo, senza modificare.
+// Riceve su Drive il permesso "lettore" solo su 4 file (manifest, libreria, piani e una COPIA delle sedute senza
+// osservazioni, bilancio e note, dove possono esserci nomi di bambini). Mai la cartella, la rosa o le schede
+// complete. La copia la scrive solo l'app dell'amministratore (con drive.file gli altri non vedono quel file).
+export const COORD_PART = 'coord';
+export const COORD_FILE_NAME = 'sedute-coordinatore.json';
+export const COORD_PARTS = ['library', 'plans', COORD_PART]; // ordine dei file nel link per il coordinatore
+const PART_KINDS = { ...GROUP_PARTS, [COORD_PART]: ['session'] };
+const FILE_NAME_OF = { ...PART_FILE_NAMES, [COORD_PART]: COORD_FILE_NAME };
 const JSON_MIME = 'application/json';
 
 export function partOfKind(kind) {
@@ -30,6 +40,8 @@ export class GroupError extends Error {
   // code: noAccess (file del gruppo non apribili: inviti chiusi, link sbagliato o permesso tolto),
   //       notGroup (link non valido), missingFiles (non tutti i file selezionati), conflict, badEmail,
   //       removedMember (tolto dall'amministratore: rientra solo con un nuovo invito per email)
+  //       hasCoordinator (inviti col link non riapribili: c'è un coordinatore), notCoordinator (non più coordinatore),
+  //       alreadyMember (quell'email è già un allenatore del gruppo)
   constructor(code, msg) { super(msg || code); this.name = 'GroupError'; this.code = code; }
 }
 
@@ -39,10 +51,20 @@ const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 
 // ---------- link di invito ----------
 export function inviteLink(base, g) {
+  if (g && g.coordinator) return coordinatorLink(base, g);
   const p = new URLSearchParams({
     g: g.manifestId,
     f: PART_ORDER.map((k) => g.files[k]).join(','),
     d: g.dataFolderId || '', c: g.folderId || '', n: g.name || '',
+    a: (g.manifest && g.manifest.createdBy && (g.manifest.createdBy.name || g.manifest.createdBy.email)) || '',
+  });
+  return String(base).replace(/#.*$/, '') + '#/unisciti?' + p.toString();
+}
+// Link per il coordinatore: solo il manifest e i 3 file che può leggere (niente cartelle, niente rosa e schede)
+export function coordinatorLink(base, g) {
+  const files = (g.manifest && g.manifest.files) || g.files || {};
+  const p = new URLSearchParams({
+    r: 'coord', g: g.manifestId, f: COORD_PARTS.map((k) => files[k] || '').join(','), n: g.name || '',
     a: (g.manifest && g.manifest.createdBy && (g.manifest.createdBy.name || g.manifest.createdBy.email)) || '',
   });
   return String(base).replace(/#.*$/, '') + '#/unisciti?' + p.toString();
@@ -52,6 +74,10 @@ export function parseInvite(query) {
   const get = (k) => String((query && (query.get ? query.get(k) : query[k])) || '').trim();
   const manifestId = get('g');
   const fileIds = get('f').split(',').map((x) => x.trim()).filter(Boolean);
+  if (get('r') === 'coord') {
+    if (!ID_RE.test(manifestId) || fileIds.length !== COORD_PARTS.length || !fileIds.every((x) => ID_RE.test(x))) return null;
+    return { coordinator: true, manifestId, fileIds, dataFolderId: null, folderId: null, name: clip(get('n'), 60), admin: clip(get('a'), 80) };
+  }
   const dataFolderId = get('d') || null;
   const folderId = get('c') || null;
   if (!ID_RE.test(manifestId) || fileIds.length !== 4 || !fileIds.every((x) => ID_RE.test(x))) return null;
@@ -80,8 +106,13 @@ export function parseManifest(txt) {
   m.members = Array.isArray(m.members) ? m.members : [];
   m.removed = Array.isArray(m.removed) ? m.removed : [];
   m.invited = Array.isArray(m.invited) ? m.invited : [];
+  m.coordinators = Array.isArray(m.coordinators) ? m.coordinators : [];
   return m;
 }
+
+// Coordinatori attivi: { email, name, at, removed? } (vince la voce più recente per email, vedi mergeManifest)
+export const activeCoordinators = (m) => ((m && m.coordinators) || []).filter((x) => x && x.email && !x.removed);
+export const isCoordinator = (m, email) => activeCoordinators(m).some((x) => normEmail(x.email) === normEmail(email));
 
 // Membri effettivi: chi è entrato e non è stato rimosso (o non è uscito) DOPO l'ingresso
 export function activeMembers(m) {
@@ -118,6 +149,8 @@ export function mergeManifest(a, b) {
     members: byEmail([...(a.members || []), ...(b.members || [])], (x, y) => (ts(y.joinedAt) > ts(x.joinedAt) ? { ...x, ...y, email: x.email } : x)),
     removed: byEmail([...(a.removed || []), ...(b.removed || [])], (x, y) => (ts(y.at) > ts(x.at) ? { ...y, email: x.email } : x)),
     invited: byEmail([...(a.invited || []), ...(b.invited || [])], (x, y) => (ts(y.at) > ts(x.at) ? { ...y, email: x.email } : x)),
+    coordinators: byEmail([...(a.coordinators || []), ...(b.coordinators || [])], (x, y) => (ts(y.at) > ts(x.at) ? { ...y, email: x.email } : x)),
+    files: { ...(a.files || {}), ...(b.files || {}), ...(newer.files || {}) },
     invites: inv.invites, invitesAt: inv.invitesAt,
     updatedAt: ts(b.updatedAt) > ts(a.updatedAt) ? b.updatedAt : a.updatedAt,
   };
@@ -138,7 +171,7 @@ export function parsePart(txt, part, gid) {
   if (!txt || !String(txt).trim()) return { items: [], tombstones: {}, deleted: {} };
   const o = JSON.parse(txt);
   if (!o || o.app !== APP_ID || o.type !== 'group-data') throw new GroupError('notGroup', 'File del gruppo non valido.');
-  const kinds = GROUP_PARTS[part];
+  const kinds = PART_KINDS[part];
   // ogni elemento appartiene a questo gruppo, qualunque cosa dica il file
   return {
     items: (o.items || []).filter((r) => r && kinds.includes(r.kind) && r.id).map((r) => ({ ...r, groupId: gid })),
@@ -146,6 +179,19 @@ export function parsePart(txt, part, gid) {
     deleted: o.deleted && typeof o.deleted === 'object' ? o.deleted : {},
   };
 }
+// Copia delle sedute per il coordinatore: solo sedute, senza osservazioni, bilancio e note (vedi model.js)
+export function buildCoordPayload(gid, sessions, tombstones) {
+  return { app: APP_ID, type: 'group-data', part: COORD_PART, groupId: gid, schemaVersion: SCHEMA_VERSION, exportedAt: nowISO(),
+    items: (sessions || []).filter((r) => r && r.kind === 'session').map(sessionForCoordinator),
+    tombstones: { session: { ...((tombstones && tombstones.session) || {}) } }, deleted: {} };
+}
+// impronta del contenuto (senza exportedAt): la copia si riscrive solo se è cambiata
+export function coordFingerprint(payload) {
+  const s = JSON.stringify([payload.items, payload.tombstones]);
+  let h1 = 5381; for (let i = 0; i < s.length; i++) h1 = ((h1 * 33) ^ s.charCodeAt(i)) >>> 0;
+  return s.length + ':' + h1.toString(36);
+}
+
 export function mergeDeletedLog(a = {}, b = {}) {
   const out = { ...a };
   for (const [id, x] of Object.entries(b || {})) if (x && (!out[id] || ts(x.at) > ts(out[id].at))) out[id] = x;
@@ -253,8 +299,10 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
 
   // Ingresso (dopo la selezione dei file col Picker)
   async function joinGroup(inv) {
+    if (inv && inv.coordinator) return joinAsCoordinator(inv);
     const who = await me();
     const m = await readManifest(inv.manifestId);
+    if (isCoordinator(m, who.email)) throw new GroupError('alreadyMember', 'Sei il coordinatore di questo gruppo: apri il link per il coordinatore.');
     if (isBanned(m, who.email)) throw new GroupError('removedMember');
     if (PART_ORDER.some((k, i) => inv.fileIds[i] && m.files[k] !== inv.fileIds[i])) throw new GroupError('notGroup', 'Il link non corrisponde a questo gruppo.');
     for (const part of PART_ORDER) {
@@ -273,10 +321,24 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
     return g;
   }
 
-  // Un file dati: scarica se la versione è cambiata, unisce, invia se serve (controllo versione prima del PATCH)
-  async function syncPart(g, part) {
-    const fileId = g.files[part];
-    const kinds = GROUP_PARTS[part];
+  // Ingresso del coordinatore: solo lettura, nessuna scrittura su Drive (il manifest lo aggiorna l'amministratore)
+  async function joinAsCoordinator(inv) {
+    const who = await me();
+    const m = await readManifest(inv.manifestId);
+    if (!isCoordinator(m, who.email)) throw new GroupError('notCoordinator');
+    if (COORD_PARTS.some((k, i) => (m.files || {})[k] !== inv.fileIds[i])) throw new GroupError('notGroup', 'Il link non corrisponde a questo gruppo.');
+    for (const part of COORD_PARTS) {
+      try { await drive.getFile(m.files[part], 'id,version'); } catch (e) { if (isAccessError(e)) throw new GroupError('missingFiles'); throw e; }
+    }
+    const mine = activeCoordinators(m).find((x) => normEmail(x.email) === normEmail(who.email));
+    return toLocal(m, { manifestId: inv.manifestId, role: 'coordinator', joinedAt: (mine && mine.at) || now(), canWriteFolder: false });
+  }
+
+  // Un file dati: scarica se la versione è cambiata, unisce, invia se serve (controllo versione prima del PATCH).
+  // readOnly (coordinatore): scarica e unisce, non invia mai.
+  async function syncPart(g, part, { readOnly = false } = {}) {
+    const fileId = part === COORD_PART ? ((g.manifest && g.manifest.files) || g.files || {})[part] : g.files[part];
+    const kinds = PART_KINDS[part];
     const out = { upserts: [], deletes: [], uploaded: false, received: false };
     const first = !Object.prototype.hasOwnProperty.call(g.seen || {}, part); // appena entrati: niente avvisi sulle novità
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -293,12 +355,12 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
         out.received = true;
         remoteChanged = res.remoteChanged || Object.keys(log).some((id) => kinds.includes(log[id].kind) && !(remote.deleted || {})[id]);
       }
-      if (!rev && !remoteChanged) { g.seen = { ...(g.seen || {}), [part]: v }; return out; }
+      if (readOnly || (!rev && !remoteChanged)) { g.seen = { ...(g.seen || {}), [part]: v }; return out; }
       // prima del PATCH: il file è ancora quello appena letto?
       const check = await drive.getFile(fileId, 'id,version');
       if (String(check.version) !== v) { g.seen = { ...(g.seen || {}), [part]: null }; continue; }
       const payload = buildPartPayload(g.id, part, await local.items(g.id, kinds), await local.tombs(g.id), await local.log(g.id));
-      const res = await uploadJson({ fileId, name: PART_FILE_NAMES[part], data: payload, props: { rcGroup: g.id, rcPart: part } });
+      const res = await uploadJson({ fileId, name: FILE_NAME_OF[part], data: payload, props: { rcGroup: g.id, rcPart: part } });
       g.seen = { ...(g.seen || {}), [part]: res && res.version != null ? String(res.version) : null };
       if (rev) await local.clearDirty(g.id, part, rev);
       if (local.uploaded) await local.uploaded(g.id, payload.items);
@@ -322,6 +384,14 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
         g.seen = { ...(g.seen || {}), manifest: String(meta.version) };
       }
       const m = g.manifest;
+      if (g.role === 'coordinator') {
+        if (!isCoordinator(m, who.email)) return { status: 'removed', changes };
+        for (const part of COORD_PARTS) {
+          const r = await syncPart(g, part, { readOnly: true });
+          changes.upserts.push(...r.upserts); changes.deletes.push(...r.deletes);
+        }
+        return { status: 'ok', changes };
+      }
       const removed = (m.removed || []).find((r) => normEmail(r.email) === normEmail(who.email));
       if (removed && ts(removed.at) >= ts(g.joinedAt)) return { status: 'removed', changes };
       // il proprio nome manca (ingressi contemporanei): si rimette
@@ -332,11 +402,60 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
         const r = await syncPart(g, part);
         changes.upserts.push(...r.upserts); changes.deletes.push(...r.deletes);
       }
+      if (isAdmin(m, who.email)) await publishCoordCopy(g);
       return { status: 'ok', changes };
     } catch (e) {
       if (isAccessError(e)) return { status: 'lost', changes };
       throw e;
     }
+  }
+
+  // Amministratore: riscrive la copia delle sedute per il coordinatore se è cambiata (un file creato dalla sua app)
+  async function publishCoordCopy(g, { force = false } = {}) {
+    const fileId = ((g.manifest && g.manifest.files) || {})[COORD_PART];
+    if (!fileId || !activeCoordinators(g.manifest).length) return false;
+    const payload = buildCoordPayload(g.id, await local.items(g.id, ['session']), await local.tombs(g.id));
+    const fp = coordFingerprint(payload);
+    if (!force && g.coordSent === fp) return false;
+    await uploadJson({ fileId, name: COORD_FILE_NAME, data: payload, props: { rcGroup: g.id, rcPart: COORD_PART } });
+    g.coordSent = fp;
+    return true;
+  }
+
+  // Invita il coordinatore: chiude gli inviti col link (altrimenti la cartella è modificabile da chiunque abbia
+  // il link), crea la copia delle sedute la prima volta, lo segna nel manifest e gli dà "lettore" su 4 file.
+  async function inviteCoordinator(g, email) {
+    const e = normEmail(email);
+    if (!validEmail(e)) throw new GroupError('badEmail', 'Indirizzo email non valido.');
+    if (isMember(g.manifest, e) || isAdmin(g.manifest, e)) throw new GroupError('alreadyMember', 'Questa email è già di un allenatore del gruppo.');
+    if (g.manifest.invites !== 'closed') await closeInvites(g);
+    let fileId = (g.manifest.files || {})[COORD_PART];
+    if (!fileId) {
+      const f = await uploadJson({ name: COORD_FILE_NAME, parent: g.dataFolderId, data: buildCoordPayload(g.id, [], {}), props: { rcGroup: g.id, rcPart: COORD_PART } });
+      fileId = f.id;
+    }
+    await updateManifest(g, (cur) => ({ ...cur, files: { ...cur.files, [COORD_PART]: fileId },
+      coordinators: [...(cur.coordinators || []).filter((x) => normEmail(x.email) !== e), { email: e, at: now() }] }));
+    g.files = { ...g.files, [COORD_PART]: fileId };
+    for (const part of ['manifest', ...COORD_PARTS]) {
+      const id = part === 'manifest' ? g.manifestId : g.manifest.files[part];
+      await drive.createPermission(id, { type: 'user', role: 'reader', emailAddress: e }, { sendNotificationEmail: false });
+    }
+    await publishCoordCopy(g, { force: true });
+    return g;
+  }
+
+  // Toglie il coordinatore: segnato nel manifest e via i permessi sui 4 file
+  async function removeCoordinator(g, email) {
+    const e = normEmail(email);
+    await updateManifest(g, (cur) => ({ ...cur, coordinators: [...(cur.coordinators || []).filter((x) => normEmail(x.email) !== e), { email: e, at: now(), removed: true }] }));
+    for (const part of ['manifest', ...COORD_PARTS]) {
+      const id = part === 'manifest' ? g.manifestId : (g.manifest.files || {})[part];
+      if (!id) continue;
+      const perms = await drive.listPermissions(id);
+      for (const p of perms) if (p.type === 'user' && normEmail(p.emailAddress) === e && p.role !== 'owner') await drive.deletePermission(id, p.id);
+    }
+    return g;
   }
 
   // ----- amministratore: inviti e membri (permessi Drive sulla cartella del gruppo, ereditati dai file) -----
@@ -358,6 +477,7 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
   }
 
   async function reopenInvites(g) {
+    if (activeCoordinators(g.manifest).length) throw new GroupError('hasCoordinator');
     await updateManifest(g, (cur) => ({ ...cur, invites: 'open', invitesAt: now() }));
     const perms = await drive.listPermissions(g.folderId);
     if (!perms.some((p) => p.type === 'anyone')) await drive.createPermission(g.folderId, { type: 'anyone', role: 'writer' });
@@ -382,6 +502,7 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
   async function addByEmail(g, email) {
     const e = normEmail(email);
     if (!validEmail(e)) throw new GroupError('badEmail', 'Indirizzo email non valido.');
+    if (isCoordinator(g.manifest, e)) throw new GroupError('alreadyMember', 'Questa email è del coordinatore del gruppo: prima toglilo da coordinatore.');
     await drive.createPermission(g.folderId, { type: 'user', role: 'writer', emailAddress: e }, { sendNotificationEmail: true });
     await updateManifest(g, (cur) => ({ ...cur, invited: [...cur.invited.filter((x) => normEmail(x.email) !== e), { email: e, at: now() }] }));
     return g;
@@ -399,5 +520,6 @@ export function createGroupsCore({ drive, local, me, now = nowISO }) {
     return true;
   }
 
-  return { createGroup, joinGroup, syncGroup, syncPart, closeInvites, reopenInvites, removeMember, addByEmail, leaveGroup, readManifest, updateManifest };
+  return { createGroup, joinGroup, syncGroup, syncPart, closeInvites, reopenInvites, removeMember, addByEmail, leaveGroup, readManifest, updateManifest,
+    inviteCoordinator, removeCoordinator, publishCoordCopy };
 }

@@ -399,6 +399,61 @@ try {
   const dRem = manNow.removed.find((r) => r.email === 'dario@example.com');
   assert.ok(!dRow || (dRem && Date.parse(dRem.at) >= Date.parse(dRow.joinedAt)), '…ma l\'app non lo rimette tra i membri');
 
+  // ---------------- coordinatore del club (v1.16.0) ----------------
+  console.log('• A invita la coordinatrice K per email: inviti chiusi, K legge piani e allenamenti in sola lettura, poi A la toglie');
+  await A.goto(BASE + '#/gruppo/' + gid); await ready(A);
+  await A.getByLabel('Email del coordinatore').fill('kiara@example.com');
+  await A.getByRole('button', { name: 'Invita il coordinatore' }).click();
+  await A.locator('dialog.modal').getByText(/non potrà modificare nulla, nemmeno da Google Drive/).waitFor();
+  await A.locator('dialog.modal').getByText(/Gli inviti con il link verranno chiusi/).waitFor();
+  await confirmModal(A, 'Invita il coordinatore');
+  await A.getByText('Coordinatore invitato: ora mandagli il link.').waitFor({ timeout: 15000 });
+  assert.ok(!gf.perms.some((p) => p.type === 'anyone' || p.emailAddress === 'kiara@example.com'), 'cartella: niente link aperto, niente coordinatore');
+  const coordFile = [...fd.files.values()].find((f) => f.appProperties?.rcPart === 'coord');
+  assert.ok(coordFile && coordFile.perms.some((p) => p.emailAddress === 'kiara@example.com' && p.role === 'reader'));
+  await A.locator('input.coord-link').waitFor();
+  assert.equal(await A.getByRole('button', { name: 'Riapri gli inviti' }).count(), 0, 'con un coordinatore il link non si riapre');
+  await A.getByText(/Il link resta chiuso perché nel gruppo c'è un coordinatore/).waitFor();
+  await shot(A, '71-telefono-coordinatore-invitato'); await scan(A, 'coordinatore A');
+  const coordLink = await A.locator('input.coord-link').inputValue();
+  assert.match(coordLink, /#\/unisciti\?r=coord&/);
+  const K = await device('K', 'kiara@example.com', 'Chiara', { phone: true });
+  await K.goto(BASE + coordLink.slice(coordLink.indexOf('#'))); await ready(K);
+  await K.getByRole('heading', { name: 'Segui il gruppo "Squadra U12" come coordinatore' }).waitFor();
+  await scan(K, 'unisciti K');
+  await K.getByRole('button', { name: 'Accedi con Google' }).click();
+  await joinWithPicker(K);
+  assert.equal(await K.locator('.fake-picker .fp-file').count(), 4, 'solo gruppo, libreria, piani e copia delle sedute');
+  await K.locator('.fake-picker').getByRole('button', { name: 'Seleziona' }).click();
+  await K.getByText('Sei nel gruppo "Squadra U12"').first().waitFor({ timeout: 20000 });
+  await waitUntil(() => has(K, 'sessions', (x) => x.groupId), 'K riceve gli allenamenti del gruppo');
+  const kSessions = (await idbAll(K, 'sessions')).filter((x) => x.groupId);
+  assert.ok(kSessions.every((x) => !x.observations.length && !x.review.perExercise.some((r) => r.individual)), 'niente osservazioni né nomi');
+  assert.equal((await idbAll(K, 'players')).length, 0, 'nessun giocatore');
+  await K.goto(BASE + '#/coordinamento'); await ready(K);
+  await K.getByRole('heading', { name: 'Coordinamento' }).waitFor();
+  await K.getByRole('heading', { name: 'Squadra U12' }).waitFor();
+  await shot(K, '72-telefono-coordinamento'); await scan(K, 'coordinamento K');
+  await K.locator('.coord-group ul.coord-list').last().locator('a.coord-item').first().click();
+  await K.waitForURL(/#\/seduta\/[^/]+$/);
+  await K.getByText('Sola lettura').first().waitFor();
+  assert.equal(await K.getByRole('link', { name: '✎ Modifica' }).count(), 0, 'niente Modifica');
+  assert.equal(await K.locator('.rate-btn').count(), 0, 'niente voti');
+  await shot(K, '73-telefono-seduta-sola-lettura'); await scan(K, 'seduta K');
+  const kId = /seduta\/([^/]+)/.exec(K.url())[1];
+  await K.goto(BASE + '#/seduta/' + kId + '/foglio');
+  await K.waitForURL(new RegExp('#/seduta/' + kId + '$'), { timeout: 10000 });
+  const kWrites = () => fd.calls.filter((c) => c.user === 'kiara@example.com' && ['PATCH', 'DELETE'].includes(c.method) && !c.path.startsWith('/__picker')).length;
+  await K.getByRole('button', { name: '⧉ Fanne una copia mia' }).click();
+  await K.waitForURL(/#\/seduta\/[^/]+\/foglio$/);
+  await waitUntil(() => has(K, 'sessions', (x) => !x.groupId && x.id !== kId), 'K ha una copia personale');
+  await settle(K, 1500);
+  assert.equal(kWrites(), 0, 'K non modifica mai i file del gruppo');
+  await A.getByRole('button', { name: 'Togli kiara da coordinatore' }).click();
+  await confirmModal(A, 'Togli');
+  await waitUntil(() => !coordFile.perms.some((p) => p.emailAddress === 'kiara@example.com'), 'permessi della coordinatrice tolti');
+  await A.getByRole('button', { name: 'Riapri gli inviti' }).waitFor({ timeout: 10000 });
+
   // ---------------- gruppo eliminato dall'amministratore ----------------
   console.log('• A invita di nuovo D per email, D rientra; poi A elimina la cartella del gruppo: D vede "eliminato da Anna" e tiene una copia');
   await A.getByLabel('Email del collega').fill('dario@example.com');
@@ -422,7 +477,7 @@ try {
   for (const f of live) { const k = (f.parents || ['radice'])[0] + '|' + f.name; byFolder[k] = (byFolder[k] || 0) + 1; }
   const dups = Object.entries(byFolder).filter(([, n]) => n > 1);
   assert.equal(dups.length, 0, 'nessun duplicato: ' + JSON.stringify(dups));
-  assert.equal(live.filter((f) => f.appProperties?.rcKind === 'groupData').length, 5, 'sempre e solo i 5 file del gruppo');
+  assert.equal(live.filter((f) => f.appProperties?.rcKind === 'groupData').length, 6, 'sempre e solo i 5 file del gruppo + la copia per il coordinatore');
   assert.equal(jargon.length, 0, 'gergo: ' + jargon.join(' | '));
   ok = true;
 } finally {

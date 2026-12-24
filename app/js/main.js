@@ -13,25 +13,32 @@ import { askView } from './views/ask.js';
 import { rosterView } from './views/roster.js';
 import { settingsView, onboardingView } from './views/settings.js';
 import { docView } from './views/docs.js';
-import { groupView, joinView } from './views/groups.js';
+import { groupView, joinView, coordinationView } from './views/groups.js';
 import { sessionRead, matchRead, planRead, exerciseRead } from './views/read.js';
 import { groupNewsText } from './groups.js';
 
+// Pagine di modifica: per gli elementi in sola lettura (gruppo in cui si è coordinatore) si apre la lettura
+const editable = (kind, view, readHref) => async (r, m, q) => {
+  const rec = await repo.get(kind, m[1]);
+  if (rec && sync.isReadOnly(rec)) { location.replace(readHref(m[1])); return null; }
+  return view(r, m, q);
+};
 const routes = [
   [/^\/?$/, (r, m, q) => homeView(r, {}, q), 'home'],
-  [/^\/seduta\/([^/]+)\/(foglio|osservazione)$/, (r, m, q) => sessionView(r, { id: m[1], tab: m[2] }, q), 'home'],
+  [/^\/seduta\/([^/]+)\/(foglio|osservazione)$/, editable('session', (r, m, q) => sessionView(r, { id: m[1], tab: m[2] }, q), (id) => '#/seduta/' + id), 'home'],
   // toccando una scheda si apre in lettura; la modifica ha il suo indirizzo
   [/^\/seduta\/([^/]+)$/, (r, m) => sessionRead(r, { id: m[1] }), 'home'],
-  [/^\/partita\/([^/]+)\/modifica$/, (r, m, q) => matchView(r, { id: m[1] }, q), 'home'],
+  [/^\/partita\/([^/]+)\/modifica$/, editable('match', (r, m, q) => matchView(r, { id: m[1] }, q), (id) => '#/partita/' + id), 'home'],
   [/^\/partita\/([^/]+)$/, (r, m) => matchRead(r, { id: m[1] }), 'home'],
-  [/^\/piano\/([^/]+)\/modifica$/, (r, m, q) => planView(r, { id: m[1] }, q), 'home'],
+  [/^\/piano\/([^/]+)\/modifica$/, editable('plan', (r, m, q) => planView(r, { id: m[1] }, q), (id) => '#/piano/' + id), 'home'],
   [/^\/piano\/([^/]+)$/, (r, m) => planRead(r, { id: m[1] }), 'home'],
   [/^\/libreria$/, (r, m, q) => libraryView(r, {}, q), 'libreria'],
   [/^\/market$/, (r, m, q) => marketView(r, {}, q), 'libreria'],
   [/^\/importa$/, (r, m, q) => importView(r, {}, q), 'home'],
   [/^\/chiedi$/, (r) => askView(r), 'home'],
   [/^\/market\/([^/]+)$/, (r, m) => marketItemView(r, { id: decodeURIComponent(m[1]) }), 'libreria'],
-  [/^\/esercizio\/([^/]+)\/modifica$/, (r, m, q) => exerciseView(r, { id: m[1] }, q), 'libreria'],
+  [/^\/esercizio\/([^/]+)\/modifica$/, editable('exercise', (r, m, q) => exerciseView(r, { id: m[1] }, q), (id) => '#/esercizio/' + id), 'libreria'],
+  [/^\/coordinamento$/, (r) => coordinationView(r), 'home'],
   [/^\/esercizio\/([^/]+)$/, (r, m) => exerciseRead(r, { id: m[1] }), 'libreria'],
   [/^\/rosa$/, (r, m, q) => rosterView(r, {}, q), 'rosa'],
   [/^\/impostazioni$/, (r, m, q) => settingsView(r, m, q), 'impostazioni'],

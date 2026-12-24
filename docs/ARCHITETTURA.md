@@ -208,6 +208,20 @@ app/
   locali prima dell'unione e con `groupArrivals` sceglie esercizi e piani nuovi creati da un altro allenatore
   (`createdBy`); evento `group-news` → toast (`groupNewsText`). Alla prima ricezione di un file dopo l'ingresso
   (`syncPart` passa `first` quando `g.seen[part]` non esiste ancora) non si avvisa.
+  v1.16.0 **coordinatore del club** (sola lettura): l'amministratore lo invita per email (`inviteCoordinator`):
+  inviti col link chiusi (con `anyone/writer` sulla cartella, ereditato dai file, chiunque conosca gli id potrebbe
+  scrivere e arrivare a `rosa.json`), manifest `coordinators: [{ email, at, removed? }]` (unione per email in
+  `mergeManifest`) e `files.coord`, permesso `user/reader` SOLO su `gruppo.json`, `libreria.json`, `piani.json` e
+  `sedute-coordinatore.json` (mai la cartella: `closeInvites` non dà `writer` ai coordinatori; `reopenInvites` →
+  `hasCoordinator`). `sedute-coordinatore.json` è una copia delle sedute fatta con `sessionForCoordinator` (model.js:
+  programma, presenze in numeri, voti; senza osservazioni, bilancio, errori, note, osservatore, preparatore): la
+  scrive solo l'app dell'amministratore (`publishCoordCopy` a ogni `syncGroup`, solo se l'impronta
+  `coordFingerprint` cambia), perché con drive.file gli altri membri non vedono quel file senza Picker. Link
+  `#/unisciti?r=coord&g=<manifest>&f=<libreria,piani,copia>`; `joinAsCoordinator` non scrive nulla. Ruolo locale
+  `coordinator`: `syncPart(..., { readOnly: true })` su `COORD_PARTS`, mai invii; `repo.setReadOnlyCheck` blocca
+  save/remove/moveTo nel suo ambito (`ReadOnlyError`); pagine di modifica → lettura (`editable` in main.js); menu ⋯
+  e lettura con "⧉ Fanne una copia mia" (`copyToMine`: copia personale). Pagina `#/coordinamento` (views/groups.js).
+  Togliere (`removeCoordinator`): `removed` nel manifest + via i permessi sui 4 file → al coordinatore `lost`.
 - **Allenamento nuovo vuoto** (v1.6.2): "+ Nuovo allenamento" usa `repo.startDraft` (solo in memoria); `repo.save` lo
   scrive e lo mette in coda solo quando `isEmptySession` diventa falsa; `setOpen(…, false)` alla chiusura della pagina
   lo scarta. Le schede già salvate non vengono mai scartate.

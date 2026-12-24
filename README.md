@@ -13,7 +13,7 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Offline first**: data lives on the device (IndexedDB) and a service worker keeps the app working pitch-side without a connection.
 - **Google Drive in one tap**: sign in once and a *Rugby Coach* folder is created (or found again). Each sheet is saved as a `.docx` that mirrors the paper original, and app data is kept in a separate *File per l'app* subfolder. Files are updated in place and never duplicated.
 - **Multi-device sync**: changes made on another phone or computer arrive automatically. Concurrent edits are merged per item, an open sheet is never overwritten, and conflicting versions are kept as copies instead of being lost. Deletions go to the Drive trash and propagate to every device.
-- **Coach groups**: create a group (e.g. "U12 squad"), invite other coaches with a link, and share drills, plans, sessions, matches and the squad list. Invites can be closed, members removed, and changes from other coaches show up with their name. When a teammate adds a drill or a plan, the others get a short notice in the app.
+- **Coach groups**: create a group (e.g. "U12 squad"), invite other coaches with a link, and share drills, plans, sessions, matches and the squad list. Invites can be closed, members removed, and changes from other coaches show up with their name. When a teammate adds a drill or a plan, the others get a short notice in the app. A club coordinator can follow the group's plans and sessions in read-only mode, without children's names.
 - **Drill market**: a shared catalogue of drills between coaches. Anyone can browse, search and filter it (no sign-in needed) and copy a drill into their own library; coaches publish their own drills with one tap and like the ones they enjoy, and the most liked drills are shown first. The author's Google profile name is shown, the email never is. Only the maintainer can remove drills. The backend is a small Google Apps Script web app ([`market/`](market/README.md)).
 - **Share** any sheet or the drill library as a Word document through the phone's share sheet (WhatsApp, email, Drive…), even without Drive connected.
 - **Muse agent setup**: **Settings › Agente Muse** copies a one-time activation message and opens Muse. After pasting and sending it once, the coach can ask in plain language for a session composed from market drills, with authors credited. The agent hands the session over with an "Apri in Rugby Coach" link: the app shows it and creates it only after the coach's tap. Works with other assistants too ([`llms.txt`](app/llms.txt)).
@@ -21,6 +21,11 @@ A just-for-fun side project I built to help me coach youth and mini rugby. It tu
 - **Designed for phones and for non-technical coaches**: big buttons, plain language, advanced options tucked away. It also adapts to tablets and desktops, where pages sit in a single centred column aligned with the top bar.
 
 ## What's new
+
+**1.16.0** — club coordinator
+- The group admin can invite the **club coordinator** by email (group page › *Coordinatore del club*) and send a link. The coordinator reads the group's plans, drills and sessions on a new **Coordinamento** page, in read-only mode: no edit, delete or move, at most "make my own copy".
+- Sessions reach the coordinator as a copy **without observations, review, notes and squad**, the places where coaches may write children's names; attendance travels only as numbers and drill ratings are kept.
+- Read-only holds on Google Drive too: the coordinator gets the "reader" role on 4 files only (group, library, plans and the session copy), never the folder, the squad or the full sheets. While a coordinator is in the group, the invite link stays closed (other coaches are invited by email). The copy is written by the admin's app, so new sessions reach the coordinator after the admin opens the app.
 
 **1.15.1** — small fixes
 - Unexpected errors now show a plain Italian sentence instead of the browser's technical (often English) message; the details stay in the console.
